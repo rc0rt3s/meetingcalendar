@@ -270,40 +270,51 @@
   }
   .month-label .mname{font-weight:700;color:var(--navy);font-size:12.5px;letter-spacing:.03em;}
   .month-label .myear{font-size:10.5px;color:var(--ink-soft);}
-  table.month-grid{border-collapse:collapse;table-layout:fixed;width:100%;min-width:960px;}
-  table.month-grid td, table.month-grid th{
-    width:3.2258%;
-    border-right:1px solid #ece8dd;
-    text-align:center;
-    padding:0;
-    height:20px;
-    font-size:9.5px;
-    color:var(--ink-soft);
+
+  :root{ --dayhead-h:22px; --lane-h:36px; }
+  .month-grid2{
+    position:relative;
+    display:grid;
+    grid-template-columns:repeat(31, minmax(0,1fr));
+    min-width:960px;
   }
-  table.month-grid th{border-bottom:1px solid var(--line);font-weight:600;background:#fff;}
-  table.month-grid td.blank{background:repeating-linear-gradient(135deg,#f2f0ea,#f2f0ea 3px,#eae7de 3px,#eae7de 6px);}
-  table.month-grid td.weekend, table.month-grid th.weekend{background:#e3ddcd;}
-  table.month-grid td.holiday, table.month-grid th.holiday{background:#f0c391;box-shadow:inset 0 0 0 1px #d99a4e;}
-  table.month-grid th.holiday{color:#7a3f0a;font-weight:700;}
-  table.month-grid th.weekend{color:#6b6350;font-weight:700;}
-  tr.session-row td.weekend{background:#e3ddcd;}
-  tr.session-row td.holiday{background:#f0c391;}
-  td.flagcell{height:auto;min-height:16px;vertical-align:top;padding:1px 1px;}
+  .daybg{border-right:1px solid #ece8dd;grid-row:1/-1;}
+  .daybg.weekend{background:#e3ddcd;}
+  .daybg.holiday{background:#f0c391;box-shadow:inset 0 0 0 1px #d99a4e;}
+  .daybg.blank{background:repeating-linear-gradient(135deg,#f2f0ea,#f2f0ea 3px,#eae7de 3px,#eae7de 6px);}
+
+  .dayhead{
+    grid-row:1;
+    text-align:center;font-size:9.5px;color:var(--ink-soft);font-weight:600;
+    border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    height:var(--dayhead-h);
+  }
+  .dayhead.weekend{color:#6b6350;font-weight:700;}
+  .dayhead.holiday{color:#7a3f0a;font-weight:700;}
+
+  .badge-cell{
+    position:relative;display:flex;flex-direction:column;
+    height:100%;z-index:3;padding:1px;box-sizing:border-box;
+  }
   .badge{
-    font-family:var(--mono);font-size:8px;line-height:1.5;font-weight:700;color:#fff;
-    border-radius:2px;padding:0px 2px;margin:1px auto;display:block;width:92%;
+    font-family:var(--mono);font-size:8px;line-height:1;font-weight:700;color:#fff;
+    border-radius:2px;flex:0 0 32%;margin-bottom:2%;
+    display:flex;align-items:center;justify-content:center;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default;
+    box-shadow:0 0 0 1px rgba(255,255,255,.6);
   }
+  .badge:last-child{margin-bottom:0;}
   .badge.bulky{background:var(--bulky);}
   .badge.nonbulky{background:var(--nonbulky);}
   .badge.comments{background:var(--comments);}
   .badge.publish{background:var(--publish);}
-  tr.session-row td{height:22px;padding:0;}
+
   .bar{
-    height:18px;margin:2px 1px;border-radius:4px;
+    height:100%;margin:2px 1px;border-radius:4px;z-index:2;
     display:flex;align-items:center;justify-content:center;
-    font-size:10px;font-weight:700;letter-spacing:.01em;
-    border:1px solid rgba(0,0,0,.15);
+    font-size:10.5px;font-weight:700;letter-spacing:.01em;
+    border:1px solid rgba(0,0,0,.15);box-sizing:border-box;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
   .bar.interp{background:#eef1f4;color:var(--navy);border-color:#b9c2cc;}
@@ -372,10 +383,10 @@
     .month-label{padding:2px 5px;}
     .month-label .mname{font-size:11.5px;}
     .month-label .myear{font-size:9.5px;}
-    table.month-grid td, table.month-grid th{height:19px;font-size:9.3px;}
-    .badge{font-size:8.3px;line-height:1.35;padding:1px 2px;margin:1.3px auto;font-weight:700;}
-    tr.session-row td{height:23px;padding:0;}
-    .bar{height:21px;font-size:10px;margin:1px;border-radius:3px;}
+    :root{ --dayhead-h:18px; --lane-h:30px; }
+    .dayhead{font-size:9.3px;}
+    .badge{font-size:8.6px;box-shadow:0 0 0 0.75px rgba(255,255,255,.7);}
+    .bar{font-size:10.5px;margin:1px;border-radius:3px;}
     .month-block.page-break{break-before:page;}
   }
   @media print and (max-width: 0){ /* placeholder, real switch done via injected style */ }
@@ -1415,6 +1426,23 @@ function assignLanes(segments){
   return lanes.length || 1;
 }
 
+// break a day-range into contiguous weekday-only runs, so a session bar
+// visibly stops over a weekend rather than implying it runs through it
+function splitByWeekday(startDay, endDay, y, m){
+  const runs=[];
+  let runStart=null;
+  for(let d=startDay; d<=endDay; d++){
+    const isWeekend = isoWeekday(new Date(y,m-1,d))>5;
+    if(isWeekend){
+      if(runStart!==null){ runs.push([runStart, d-1]); runStart=null; }
+    } else if(runStart===null){
+      runStart=d;
+    }
+  }
+  if(runStart!==null) runs.push([runStart, endDay]);
+  return runs;
+}
+
 function shortCode(code){
   // Letters only, so "HTW 13" -> "HTW" and "LC 49/LP 21" -> "LCLP"
   const letters = (code||'').replace(/[^A-Za-z]/g,'');
@@ -1422,7 +1450,7 @@ function shortCode(code){
 }
 
 function computeAllDeadlineEvents(){
-  // returns map: isoDateStr -> [{code, type}]
+  // returns map: isoDateStr -> [{code, type}] (max 3 kept per day - see renderCalendar)
   const evts={};
   meetings.filter(m=>m.start).forEach(m=>{
     const prof=PROFILES[m.profile];
@@ -1458,8 +1486,6 @@ function renderCalendar(){
   const endYM=document.getElementById('rangeEnd').value;
   if(!startYM || !endYM){ wrap.innerHTML='<div style="padding:20px;color:var(--ink-soft);">Set a calendar range above.</div>'; return; }
 
-  // date-range label removed from the calendar UI; still used internally for print title context
-
   const events = computeAllDeadlineEvents();
   const months = monthsInRange(startYM,endYM);
 
@@ -1473,9 +1499,7 @@ function renderCalendar(){
     label.innerHTML=`<span class="mname">${MONTH_NAMES[m-1]}</span><span class="myear">${y}</span>`;
     block.appendChild(label);
 
-    const gridWrap=document.createElement('div');
-
-    // build segments of meetings intersecting this month
+    // build segments of meetings intersecting this month (pre-split)
     const segments=[];
     meetings.filter(mm=>mm.start).forEach(mm=>{
       const s=parseDate(mm.start), e=parseDate(mm.end||mm.start);
@@ -1513,60 +1537,54 @@ function renderCalendar(){
       return dayInfo[d].label || '';
     }
 
-    let html = `<table class="month-grid"><thead><tr>`;
-    for(let d=1; d<=31; d++){
-      const cls = d<=nDays ? dayCellClass(d) : 'blank';
-      const t = dayTitle(d);
-      html += `<th class="${cls}"${t?` title="${escapeHtml(t)}"`:''}>${d<=nDays? d : ''}</th>`;
-    }
-    html += `</tr></thead><tbody>`;
+    const grid = document.createElement('div');
+    grid.className = 'month-grid2';
+    grid.style.gridTemplateRows = `var(--dayhead-h) repeat(${laneCount}, var(--lane-h))`;
+    let inner = '';
 
-    // flags row
-    html += `<tr>`;
+    // full-height day background shading (weekend/holiday/blank), one per column
     for(let d=1; d<=31; d++){
-      if(d>nDays){ html+=`<td class="blank"></td>`; continue; }
-      const date=new Date(y,m-1,d);
-      const cls = ['flagcell', dayCellClass(d)].filter(Boolean);
+      const cls = dayCellClass(d);
       const t = dayTitle(d);
+      inner += `<div class="daybg ${cls}" style="grid-column:${d}"${t?` title="${escapeHtml(t)}"`:''}></div>`;
+    }
+
+    // day-number header
+    for(let d=1; d<=31; d++){
+      if(d>nDays){ inner += `<div class="dayhead" style="grid-column:${d}"></div>`; continue; }
+      const cls = dayCellClass(d);
+      const t = dayTitle(d);
+      inner += `<div class="dayhead ${cls}" style="grid-column:${d}"${t?` title="${escapeHtml(t)}"`:''}>${d}</div>`;
+    }
+
+    // session bars - split at weekends, placed in their assigned lane row (row 2 = lane 0)
+    segments.forEach(seg=>{
+      const runs = splitByWeekday(seg.startDay, seg.endDay, y, m);
+      const barClass = seg.lang==='eng' ? 'bar eng' : 'bar interp';
+      runs.forEach(([s,e])=>{
+        inner += `<div class="${barClass}" style="grid-column:${s} / ${e+1}; grid-row:${seg.lane+2};" title="${escapeHtml(seg.code)}">${escapeHtml(seg.code)}</div>`;
+      });
+    });
+
+    // deadline badges - always in lane row 0 (grid-row 2), overlaid on top of any bar,
+    // capped at 3 per day (never more, per the fixed one-third sizing)
+    for(let d=1; d<=nDays; d++){
+      const date=new Date(y,m-1,d);
       const iso=toISO(date);
-      let badges='';
-      (events[iso]||[]).forEach(ev=>{
+      const dayEvents=(events[iso]||[]).slice(0,3);
+      if(!dayEvents.length) continue;
+      let badgesHtml='';
+      dayEvents.forEach(ev=>{
         const typeClass = ev.type==='bulky'?'bulky':ev.type==='nonbulky'?'nonbulky':ev.type==='comments'?'comments':'publish';
         const label = shortCode(ev.code);
-        badges += `<span class="badge ${typeClass}" title="${escapeHtml(label)}">${escapeHtml(label)}</span>`;
+        const typeName = ev.type==='bulky'?'Bulky':ev.type==='nonbulky'?'Non-bulky':ev.type==='comments'?'Commenting':'4-week';
+        badgesHtml += `<span class="badge ${typeClass}" title="${escapeHtml(label)} — ${typeName}">${escapeHtml(label)}</span>`;
       });
-      html += `<td class="${cls.join(' ')}"${t?` title="${escapeHtml(t)}"`:''}>${badges}</td>`;
-    }
-    html += `</tr>`;
-
-    // session lane rows
-    for(let lane=0; lane<laneCount; lane++){
-      html += `<tr class="session-row">`;
-      let d=1;
-      while(d<=31){
-        if(d>nDays){ html+=`<td class="blank"></td>`; d++; continue; }
-        const seg = segments.find(s=>s.lane===lane && s.startDay===d);
-        if(seg){
-          const span = seg.endDay-seg.startDay+1;
-          const barClass = seg.lang==='eng' ? 'bar eng':'bar interp';
-          html += `<td colspan="${span}"><div class="${barClass}" title="${escapeHtml(seg.code)}">${escapeHtml(seg.code)}</div></td>`;
-          d += span;
-        } else {
-          // is this day covered by a different lane's segment? then blank spacer; else empty cell (shaded if weekend/holiday)
-          const covered = segments.find(s=>s.lane===lane && s.startDay<d && s.endDay>=d);
-          if(!covered){
-            const cls = dayCellClass(d);
-            html += `<td class="${cls}"></td>`;
-          }
-          d++;
-        }
-      }
-      html += `</tr>`;
+      inner += `<div class="badge-cell" style="grid-column:${d}; grid-row:2;">${badgesHtml}</div>`;
     }
 
-    html += `</tbody></table>`;
-    gridWrap.innerHTML = html;
-    block.appendChild(gridWrap);
+    grid.innerHTML = inner;
+    block.appendChild(grid);
     wrap.appendChild(block);
   });
 }
