@@ -955,6 +955,11 @@ function docxIsIgnoredMeeting(text){
   // External bodies that aren't IMODOCS-governed - never import these
   return /ICAO\s*\/\s*IMO|IMO\s*\/\s*ITU|\bIMSO\b|\bIOPC\b/i.test(text||'');
 }
+function docxForceEnglishOnly(code){
+  // These groups are always conducted in English only, regardless of what the
+  // source document's footnotes say
+  return /^(ISWG-AP|E&T|EGDH)\b/i.test((code||'').trim());
+}
 function docxExtractCodeChrono(title){
   let t = title.replace(/\s+/g,' ').trim();
   let m = t.match(/COUNCIL\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+extraordinary\s+session/i);
@@ -996,7 +1001,7 @@ function docxParseChronoTable(rows, year, footnoteMap){
     const dr = docxParseDateRangeChrono(dateCell.text, year);
     if(!dr) return;
     const code = docxNormalizeCode(docxExtractCodeChrono(titleCell.text));
-    const eng = docxIsEnglishOnly(titleCell.footnoteIds, footnoteMap) || docxHasVisibleFootnoteDigit(titleCell.text);
+    const eng = docxIsEnglishOnly(titleCell.footnoteIds, footnoteMap) || docxHasVisibleFootnoteDigit(titleCell.text) || docxForceEnglishOnly(code);
     out.push({
       code, start:dr.start, end:dr.end, lang: eng?'eng':'interp',
       note: (locCell && locCell.text && !/^IMO$/i.test(locCell.text)) ? `Held in ${locCell.text}` : ''
@@ -1077,7 +1082,7 @@ function docxParseGridTable(rows, year){
     if(prev){ if(r.start<prev.start) prev.start=r.start; if(r.end>prev.end) prev.end=r.end; }
     else merged.push({...r});
   });
-  return merged.map(r=>({...r, lang:'interp', note:''}));
+  return merged.map(r=>({...r, lang: docxForceEnglishOnly(r.code) ? 'eng' : 'interp', note:''}));
 }
 
 async function parseDocxFile(file){
@@ -1144,7 +1149,7 @@ function parseImportText(text){
     const code = (codeRaw||'').trim();
     const start = parseFlexibleDate(startRaw);
     const end = parseFlexibleDate(endRaw) || start;
-    const lang = (langRaw||'').trim().toUpperCase()==='EN' ? 'eng' : 'interp';
+    const lang = ((langRaw||'').trim().toUpperCase()==='EN' || docxForceEnglishOnly(code)) ? 'eng' : 'interp';
     const note = (noteRaw||'').trim();
     const errors = [];
     if(!code) errors.push('missing code');
@@ -1412,6 +1417,9 @@ function renderDeadlines(){
    CALENDAR RENDERING
 ===================================================================== */
 const MONTH_NAMES=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function monthLabel(name){
+  return (name.length>4 ? name.slice(0,3) : name).toUpperCase();
+}
 
 function monthsInRange(startYM, endYM){
   const out=[];
@@ -1473,6 +1481,8 @@ function computeAllDeadlineEvents(){
 
     // Short Council sessions (3 days or fewer) don't get deadline badges on the calendar
     if(m.profile==='council' && durationDays<=3) return;
+    // Resumed MEPC extraordinary sessions (MEPC/ES.x) never get deadline badges
+    if(/^MEPC\/ES/i.test((m.code||'').trim())) return;
 
     const kinds=[
       {w:prof.bulky, type:'bulky'},
@@ -1509,7 +1519,7 @@ function renderCalendar(){
 
     const label=document.createElement('div');
     label.className='month-label';
-    label.innerHTML=`<span class="mname">${MONTH_NAMES[m-1]}</span><span class="myear">${y}</span>`;
+    label.innerHTML=`<span class="mname">${monthLabel(MONTH_NAMES[m-1])}</span><span class="myear">${y}</span>`;
     block.appendChild(label);
 
     // build segments of meetings intersecting this month (pre-split)
@@ -1722,13 +1732,15 @@ pinOverlay.addEventListener('click', e=>{ if(e.target===pinOverlay) closePinModa
    RECOMPUTE / INIT
 ===================================================================== */
 function autoRange(){
-  if(!meetings.length) return;
-  const dates = meetings.filter(m=>m.start).map(m=>parseDate(m.start));
-  if(!dates.length) return;
-  const min=new Date(Math.min(...dates));
-  const max=new Date(Math.max(...meetings.filter(m=>m.end||m.start).map(m=>parseDate(m.end||m.start))));
-  document.getElementById('rangeStart').value = `${min.getFullYear()}-${String(min.getMonth()+1).padStart(2,'0')}`;
-  document.getElementById('rangeEnd').value = `${max.getFullYear()}-${String(max.getMonth()+1).padStart(2,'0')}`;
+  // The calendar always shows a rolling 12 months: current month through 12
+  // months later (i.e. ending the month before the anniversary), regardless
+  // of what's in the meetings table.
+  const today = new Date();
+  const startY = today.getFullYear(), startM = today.getMonth()+1;
+  const totalMonths = (startY*12 + (startM-1)) + 11;
+  const endY = Math.floor(totalMonths/12), endM = (totalMonths%12)+1;
+  document.getElementById('rangeStart').value = `${startY}-${String(startM).padStart(2,'0')}`;
+  document.getElementById('rangeEnd').value = `${endY}-${String(endM).padStart(2,'0')}`;
 }
 
 function recompute(){
