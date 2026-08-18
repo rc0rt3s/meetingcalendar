@@ -271,7 +271,7 @@
   .month-label .mname{font-weight:700;color:var(--navy);font-size:12.5px;letter-spacing:.03em;}
   .month-label .myear{font-size:10.5px;color:var(--ink-soft);}
 
-  :root{ --dayhead-h:22px; --lane-h:36px; }
+  :root{ --dayhead-h:36px; --lane-h:36px; }
   .month-grid2{
     position:relative;
     display:grid;
@@ -285,7 +285,7 @@
 
   .dayhead{
     grid-row:1;
-    text-align:center;font-size:9.5px;color:var(--ink-soft);font-weight:600;
+    text-align:center;font-size:13px;color:var(--ink-soft);font-weight:600;
     border-bottom:1px solid var(--line);
     display:flex;align-items:center;justify-content:center;
     height:var(--dayhead-h);
@@ -298,7 +298,7 @@
     height:100%;z-index:3;padding:1px;box-sizing:border-box;
   }
   .badge{
-    font-family:var(--mono);font-size:8px;line-height:1;font-weight:700;color:#fff;
+    font-family:var(--mono);font-size:9.5px;line-height:1;font-weight:700;color:#fff;
     border-radius:2px;flex:0 0 32%;margin-bottom:2%;
     display:flex;align-items:center;justify-content:center;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default;
@@ -313,7 +313,7 @@
   .bar{
     height:100%;margin:2px 1px;border-radius:4px;z-index:2;
     display:flex;align-items:center;justify-content:center;
-    font-size:10.5px;font-weight:700;letter-spacing:.01em;
+    font-size:13px;font-weight:700;letter-spacing:.01em;
     border:1px solid rgba(0,0,0,.15);box-sizing:border-box;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
@@ -383,10 +383,10 @@
     .month-label{padding:2px 5px;}
     .month-label .mname{font-size:11.5px;}
     .month-label .myear{font-size:9.5px;}
-    :root{ --dayhead-h:18px; --lane-h:30px; }
-    .dayhead{font-size:9.3px;}
-    .badge{font-size:8.6px;box-shadow:0 0 0 0.75px rgba(255,255,255,.7);}
-    .bar{font-size:10.5px;margin:1px;border-radius:3px;}
+    :root{ --dayhead-h:36px; --lane-h:36px; }
+    .dayhead{font-size:12.5px;}
+    .badge{font-size:11px;box-shadow:0 0 0 1px rgba(255,255,255,.7);}
+    .bar{font-size:15px;margin:2px;border-radius:4px;}
     .month-block.page-break{break-before:page;}
   }
   @media print and (max-width: 0){ /* placeholder, real switch done via injected style */ }
@@ -951,6 +951,10 @@ function docxParseDateRangeChrono(dateText, year){
   if(leftMonth===11 && rightMonth===0) endYear = year+1;
   return { start: docxIsoDate(year,leftMonth,parseInt(leftDay,10)), end: docxIsoDate(endYear,rightMonth,parseInt(rightDay,10)) };
 }
+function docxIsIgnoredMeeting(text){
+  // External bodies that aren't IMODOCS-governed - never import these
+  return /ICAO\s*\/\s*IMO|IMO\s*\/\s*ITU|\bIMSO\b|\bIOPC\b/i.test(text||'');
+}
 function docxExtractCodeChrono(title){
   let t = title.replace(/\s+/g,' ').trim();
   let m = t.match(/COUNCIL\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+extraordinary\s+session/i);
@@ -960,6 +964,14 @@ function docxExtractCodeChrono(title){
   const lcM = t.match(/(\d+)(?:st|nd|rd|th)\s+CONSULTATIVE MEETING OF CONTRACTING PARTIES[\s\S]*?LONDON CONVENTION/i);
   const lpM = t.match(/(\d+)(?:st|nd|rd|th)\s+MEETING OF CONTRACTING PARTIES[\s\S]*?LONDON PROTOCOL/i);
   if(lcM && lpM) return `LC ${lcM[1]}/LP ${lpM[1]}`;
+  m = t.match(/Resumed\s+(\d+)(?:st|nd|rd|th)\s+extraordinary session[\s\S]{0,80}?MARINE ENVIRONMENT/i);
+  if(m) return `MEPC/ES.${m[1]}`;
+  m = t.match(/(\d+)(?:st|nd|rd|th)\s+meeting of the Expert Group on Data Harmonization/i);
+  if(m) return `EGDH ${m[1]}`;
+  m = t.match(/(\d+)(?:st|nd|rd|th)\s+meeting[\s\S]{0,150}?Safety of Ships using Alternative Fuels/i);
+  if(m) return `ISWG-AP ${m[1]}`;
+  m = t.match(/(\d+)(?:st|nd|rd|th)\s+meeting of Expert Workshop on chain of custody models for fuel\s*supply chain traceability/i);
+  if(m) return `GHG-EW ${m[1]}`;
   m = t.match(/\(([A-Z][A-Z&]{1,8})\)\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+session/);
   if(m) return `${m[1]} ${m[2]}`;
   m = t.match(/(\d+)(?:st|nd|rd|th)\s+meeting[\s\S]{0,80}?\(([A-Z][A-Z&]{1,8})\)/);
@@ -980,6 +992,7 @@ function docxParseChronoTable(rows, year, footnoteMap){
     if(row.length<3) return;
     const [dateCell,titleCell,locCell]=row;
     if(!dateCell || !dateCell.text) return;
+    if(docxIsIgnoredMeeting(titleCell.text)) return;
     const dr = docxParseDateRangeChrono(dateCell.text, year);
     if(!dr) return;
     const code = docxNormalizeCode(docxExtractCodeChrono(titleCell.text));
@@ -1052,7 +1065,7 @@ function docxParseGridTable(rows, year){
           code = frag; start = weekRange.start; end = weekRange.end;
         }
         code = docxNormalizeCode(code);
-        if(!code) return;
+        if(!code || docxIsIgnoredMeeting(code)) return;
         raw.push({code,start,end});
       });
     });
@@ -1138,7 +1151,7 @@ function parseImportText(text){
     if(!start) errors.push('unreadable start date');
     if(fields.length<2) errors.push('too few columns');
     return { code, profile:detectProfile(code), start:start||'', end:end||'', lang, note, raw:line, error: errors.join(', ') };
-  });
+  }).filter(r => !docxIsIgnoredMeeting(r.code));
 }
 
 let importParsedRows = [];
@@ -1500,7 +1513,7 @@ function renderCalendar(){
     block.appendChild(label);
 
     // build segments of meetings intersecting this month (pre-split)
-    const segments=[];
+    let segments=[];
     meetings.filter(mm=>mm.start).forEach(mm=>{
       const s=parseDate(mm.start), e=parseDate(mm.end||mm.start);
       const monthStart=new Date(y,m-1,1), monthEnd=new Date(y,m-1,nDays);
@@ -1514,6 +1527,21 @@ function renderCalendar(){
         endDay:segEnd.getDate()
       });
     });
+    // meetings sharing the exact same date range (e.g. two groups meeting the
+    // same week) get combined into a single bar rather than stacked in separate
+    // lanes, joined with a middle dot
+    const byRange = {};
+    segments.forEach(seg=>{
+      const key = seg.startDay+'-'+seg.endDay;
+      if(!byRange[key]) byRange[key] = {...seg, codes:[seg.code], langs:[seg.lang]};
+      else { byRange[key].codes.push(seg.code); byRange[key].langs.push(seg.lang); }
+    });
+    segments = Object.values(byRange).map(seg=>({
+      code: seg.codes.join(' \u2022 '),
+      lang: seg.langs.every(l=>l==='eng') ? 'eng' : 'interp',
+      startDay: seg.startDay,
+      endDay: seg.endDay
+    }));
     segments.sort((a,b)=>a.startDay-b.startDay);
     const laneCount = assignLanes(segments);
 
