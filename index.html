@@ -1483,6 +1483,8 @@ function computeAllDeadlineEvents(){
     if(m.profile==='council' && durationDays<=3) return;
     // Resumed MEPC extraordinary sessions (MEPC/ES.x) never get deadline badges
     if(/^MEPC\/ES/i.test((m.code||'').trim())) return;
+    // English-only sessions don't get deadline badges
+    if(m.lang==='eng') return;
 
     const kinds=[
       {w:prof.bulky, type:'bulky'},
