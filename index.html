@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DS Meeting &amp; Deadline Calendar</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   :root{
     --navy:#0e2138;
@@ -136,7 +137,6 @@
   /* ---------- import modal ---------- */
   .import-box{width:760px;max-width:95vw;text-align:left;}
   .import-box h3{text-align:center;}
-  .import-box > div > p:first-of-type{text-align:center;}
   #importTextarea{
     width:100%;font-family:var(--mono);font-size:12px;padding:10px;
     border:1px solid #b9c2cc;border-radius:5px;resize:vertical;margin-bottom:6px;
@@ -151,6 +151,16 @@
   tr.import-row-error{background:#fbeceb;}
   tr.import-row-error td{color:var(--warn);}
   .import-mode{display:flex;gap:18px;margin-bottom:6px;font-size:12px;}
+  .import-upload-row{display:flex;align-items:center;gap:10px;justify-content:center;margin-bottom:8px;}
+  .upload-btn{
+    display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+    background:var(--navy);color:#fff;font-weight:600;font-size:12.5px;
+    padding:9px 16px;border-radius:5px;border:1px solid var(--navy);
+  }
+  .upload-btn:hover{background:var(--navy-2);}
+  #docxUploadStatus{font-size:11.5px;color:var(--ink-soft);}
+  #docxUploadStatus.ok{color:var(--ok);font-weight:600;}
+  #docxUploadStatus.err{color:var(--warn);font-weight:600;}
 
   section{
     background:#fff;
@@ -355,17 +365,17 @@
       border-bottom:2px solid var(--navy);padding-bottom:5px;margin-bottom:6px;
     }
     .print-title h1{font-size:15px;margin:0;color:var(--navy);letter-spacing:.02em;}
-    .print-title .stamp{font-size:9px;}
-    .legend{font-size:9px;gap:9px;margin-bottom:6px !important;}
-    .legend .swatch{width:9px;height:9px;}
+    .print-title .stamp{font-size:9.5px;}
+    .legend{font-size:10px;gap:10px;margin-bottom:6px !important;}
+    .legend .swatch{width:9.5px;height:9.5px;}
     .month-block{border-bottom:1px solid var(--line);}
     .month-label{padding:2px 5px;}
-    .month-label .mname{font-size:10px;}
-    .month-label .myear{font-size:8.5px;}
-    table.month-grid td, table.month-grid th{height:13px;font-size:7.5px;}
-    .badge{font-size:6.3px;line-height:1.3;padding:0 1px;}
-    tr.session-row td{height:15px;}
-    .bar{height:12px;font-size:7.5px;margin:1px;}
+    .month-label .mname{font-size:11.5px;}
+    .month-label .myear{font-size:9.5px;}
+    table.month-grid td, table.month-grid th{height:19px;font-size:9.3px;}
+    .badge{font-size:8.3px;line-height:1.35;padding:1px 2px;margin:1.3px auto;font-weight:700;}
+    tr.session-row td{height:23px;padding:0;}
+    .bar{height:21px;font-size:10px;margin:1px;border-radius:3px;}
     .month-block.page-break{break-before:page;}
   }
   @media print and (max-width: 0){ /* placeholder, real switch done via injected style */ }
@@ -392,13 +402,24 @@
 
     <div id="importStepPaste">
       <h3>Import meetings</h3>
-      <p>Paste one meeting per line &mdash; straight out of Excel/Word works, since it uses tabs between columns. Commas also work if you're typing it by hand.</p>
+
+      <div class="import-upload-row no-print">
+        <label class="upload-btn" for="docxFileInput">&#128196;&nbsp;Upload a Programme of Meetings (.docx)</label>
+        <input type="file" id="docxFileInput" accept=".docx" style="display:none;">
+        <span id="docxUploadStatus"></span>
+      </div>
+      <p style="text-align:left;font-size:11px;color:var(--ink-soft);margin:0 0 10px;">
+        Reads the Word file's actual table structure &mdash; works with both the chronological "PROG/&hellip;" list format and the month/week "Preliminary" grid format. Only <code>.docx</code> is supported (not PDF: text extracted from a PDF loses its row/column structure and can't be parsed reliably &mdash; see the note below if that's what you have).
+      </p>
+
+      <p style="text-align:center;font-size:11px;color:var(--ink-soft);margin:14px 0 8px;">&mdash; or paste manually &mdash;</p>
+      <p style="text-align:center;">Paste one meeting per line &mdash; straight out of Excel/Word works, since it uses tabs between columns. Commas also work if you're typing it by hand.</p>
       <p style="text-align:left;font-size:11px;color:var(--ink-soft);margin-bottom:6px;">
         <strong>Column order:</strong> Code &middot; Start date &middot; End date &middot; Language (optional: <code>EN</code> for English&#8209;only, otherwise leave blank) &middot; Note (optional)<br>
         <strong>Dates:</strong> <code>YYYY-MM-DD</code> or <code>DD/MM/YYYY</code><br>
         The deadline rule is guessed from the code (e.g. <code>MSC</code>, <code>LEG</code>, <code>FAL</code>, <code>TC</code>, <code>C</code> for Council) and you can correct it on the next screen.
       </p>
-      <textarea id="importTextarea" rows="8" placeholder="PPR 14&#9;2027-01-25&#9;2027-01-29&#10;LEG 114&#9;2027-02-08&#9;2027-02-12&#10;FAL 51&#9;2027-04-12&#9;2027-04-16&#9;EN"></textarea>
+      <textarea id="importTextarea" rows="6" placeholder="PPR 14&#9;2027-01-25&#9;2027-01-29&#10;LEG 114&#9;2027-02-08&#9;2027-02-12&#10;FAL 51&#9;2027-04-12&#9;2027-04-16&#9;EN"></textarea>
       <div class="modal-error" id="importParseError"></div>
       <div class="modal-actions">
         <button class="secondary" id="importCancel1">Cancel</button>
@@ -824,6 +845,262 @@ function detectProfile(code){
   return PROFILE_PREFIX_MAP[m[1]] || 'manual';
 }
 
+/* ---- DOCX programme-of-meetings parser (both formats) ----
+   Reads the actual Word table structure (rows/cells, footnote references) rather
+   than trying to reconstruct reading order from a PDF's text stream - far more
+   reliable, since the row/cell boundaries in the source XML are unambiguous. */
+const DOCX_W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const DOCX_MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+
+function docxMonthIndex(name){ return DOCX_MONTHS.indexOf((name||'').trim().toLowerCase()); }
+function docxIsoDate(y,m,d){ return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+function docxDaysBetween(a,b){ return Math.round((new Date(b)-new Date(a))/86400000); }
+
+function docxDirectChildren(el, tag){
+  const out=[];
+  for(let i=0;i<el.childNodes.length;i++){
+    const n=el.childNodes[i];
+    if(n.nodeType===1 && n.localName===tag) out.push(n);
+  }
+  return out;
+}
+function docxCellText(tc){
+  const footnoteIds=[];
+  const paras = tc.getElementsByTagNameNS(DOCX_W_NS,'p');
+  const paragraphs=[];
+  for(let p=0;p<paras.length;p++){
+    let pText='';
+    const runs = paras[p].getElementsByTagNameNS(DOCX_W_NS,'r');
+    for(let i=0;i<runs.length;i++){
+      const r=runs[i];
+      const ts=r.getElementsByTagNameNS(DOCX_W_NS,'t');
+      for(let j=0;j<ts.length;j++) pText+=ts[j].textContent;
+      const fns=r.getElementsByTagNameNS(DOCX_W_NS,'footnoteReference');
+      for(let j=0;j<fns.length;j++) footnoteIds.push(fns[j].getAttribute('w:id'));
+    }
+    if(pText.trim()) paragraphs.push(pText.trim());
+  }
+  return { text: paragraphs.join(' ').trim(), paragraphs, footnoteIds };
+}
+function docxParseTable(tbl){
+  const rows=[];
+  const trs = tbl.getElementsByTagNameNS(DOCX_W_NS,'tr');
+  for(let i=0;i<trs.length;i++){
+    const tcs = docxDirectChildren(trs[i],'tc');
+    rows.push(tcs.map(docxCellText));
+  }
+  return rows;
+}
+function docxParseFootnotes(fnDoc){
+  const map={};
+  if(!fnDoc) return map;
+  const fns = fnDoc.getElementsByTagNameNS(DOCX_W_NS,'footnote');
+  for(let i=0;i<fns.length;i++){
+    const fn=fns[i];
+    const id=fn.getAttribute('w:id');
+    const ts=fn.getElementsByTagNameNS(DOCX_W_NS,'t');
+    let text=''; for(let j=0;j<ts.length;j++) text+=ts[j].textContent;
+    map[id]=text.trim();
+  }
+  return map;
+}
+function docxIsEnglishOnly(footnoteIds, footnoteMap){
+  return footnoteIds.some(id=>/english only/i.test(footnoteMap[id]||''));
+}
+function docxHasVisibleFootnoteDigit(text){ return /\)\s?[1-9]\s*$/.test((text||'').trim()); }
+
+function docxNormalizeCode(code){
+  let c = code.replace(/^TCC\b/, 'TC');
+  c = c.replace(/[{}]/g,'').replace(/\(\d{1,2}\s*-\s*\d{1,2}\)\s*$/,'').trim();
+  return c;
+}
+
+// ---- chronological list format (e.g. PROG-134/PROG.../Rev.N) ----
+function docxParseDateRangeChrono(dateText, year){
+  const norm = dateText.replace(/[–—]/g,'-').trim();
+  const parts = norm.split(/\s*-\s*/);
+  if(parts.length===1){
+    const m = parts[0].match(/(\d{1,2})\s+([A-Za-z]+)/);
+    if(!m) return null;
+    const mi = docxMonthIndex(m[2]);
+    if(mi<0) return null;
+    const d = docxIsoDate(year, mi, parseInt(m[1],10));
+    return { start:d, end:d };
+  }
+  const [leftRaw, rightRaw] = parts;
+  const leftM = leftRaw.match(/([A-Za-z]+)/), rightM = rightRaw.match(/([A-Za-z]+)/);
+  const leftDay = (leftRaw.match(/(\d{1,2})/)||[])[1], rightDay = (rightRaw.match(/(\d{1,2})/)||[])[1];
+  if(!leftDay || !rightDay) return null;
+  let leftMonth = leftM ? docxMonthIndex(leftM[1]) : -1;
+  let rightMonth = rightM ? docxMonthIndex(rightM[1]) : -1;
+  if(leftMonth<0 && rightMonth>=0) leftMonth = rightMonth;
+  if(rightMonth<0 && leftMonth>=0) rightMonth = leftMonth;
+  if(leftMonth<0 || rightMonth<0) return null;
+  let endYear = year;
+  if(leftMonth===11 && rightMonth===0) endYear = year+1;
+  return { start: docxIsoDate(year,leftMonth,parseInt(leftDay,10)), end: docxIsoDate(endYear,rightMonth,parseInt(rightDay,10)) };
+}
+function docxExtractCodeChrono(title){
+  let t = title.replace(/\s+/g,' ').trim();
+  let m = t.match(/COUNCIL\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+extraordinary\s+session/i);
+  if(m) return `C/ES.${m[1]}`;
+  m = t.match(/COUNCIL\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+session/i);
+  if(m) return `C ${m[1]}`;
+  const lcM = t.match(/(\d+)(?:st|nd|rd|th)\s+CONSULTATIVE MEETING OF CONTRACTING PARTIES[\s\S]*?LONDON CONVENTION/i);
+  const lpM = t.match(/(\d+)(?:st|nd|rd|th)\s+MEETING OF CONTRACTING PARTIES[\s\S]*?LONDON PROTOCOL/i);
+  if(lcM && lpM) return `LC ${lcM[1]}/LP ${lpM[1]}`;
+  m = t.match(/\(([A-Z][A-Z&]{1,8})\)\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+session/);
+  if(m) return `${m[1]} ${m[2]}`;
+  m = t.match(/(\d+)(?:st|nd|rd|th)\s+meeting[\s\S]{0,80}?\(([A-Z][A-Z&]{1,8})\)/);
+  if(m) return `${m[2]} ${m[1]}`;
+  m = t.match(/\(([A-Z]{2,8}[\/-][A-Z]{1,8}\s*\d+)\)/);
+  if(m) return m[1].replace(/\s+/g,' ');
+  m = t.match(/\(([A-Z]{2,10}\s+\d+)\)/);
+  if(m) return m[1];
+  m = t.match(/^([A-Z]{2,6}(?:\s+[A-Z]{2,6})?\s+\d+)\b/);
+  if(m) return m[1];
+  m = t.match(/^(IOPC Funds)/i);
+  if(m) return 'IOPC Funds';
+  return t.length>48 ? t.slice(0,48)+'\u2026' : t;
+}
+function docxParseChronoTable(rows, year, footnoteMap){
+  const out=[];
+  rows.forEach(row=>{
+    if(row.length<3) return;
+    const [dateCell,titleCell,locCell]=row;
+    if(!dateCell || !dateCell.text) return;
+    const dr = docxParseDateRangeChrono(dateCell.text, year);
+    if(!dr) return;
+    const code = docxNormalizeCode(docxExtractCodeChrono(titleCell.text));
+    const eng = docxIsEnglishOnly(titleCell.footnoteIds, footnoteMap) || docxHasVisibleFootnoteDigit(titleCell.text);
+    out.push({
+      code, start:dr.start, end:dr.end, lang: eng?'eng':'interp',
+      note: (locCell && locCell.text && !/^IMO$/i.test(locCell.text)) ? `Held in ${locCell.text}` : ''
+    });
+  });
+  return out;
+}
+
+// ---- grid / preliminary programme format (e.g. PROG-135/Preliminary) ----
+function docxLooksLikeHolidayNote(text){ return /^\(/.test(text.trim()); }
+function docxParseWeekRangeGrid(rangeText, monthIdx, year){
+  const norm = rangeText.replace(/[–—]/g,'-').trim();
+  if(!norm) return null;
+  const parts = norm.split(/\s*-\s*/);
+  function resolve(tok, isStart){
+    const paren = /^\((\d{1,2})\)$/.exec(tok.trim());
+    const plain = /^(\d{1,2})$/.exec(tok.trim());
+    if(paren){
+      const day = parseInt(paren[1],10);
+      let mi = isStart ? monthIdx-1 : monthIdx+1, y = year;
+      if(mi<0){ mi=11; y=year-1; } if(mi>11){ mi=0; y=year+1; }
+      return docxIsoDate(y,mi,day);
+    }
+    if(plain) return docxIsoDate(year, monthIdx, parseInt(plain[1],10));
+    return null;
+  }
+  if(parts.length===1){ const d=resolve(parts[0],true); return d?{start:d,end:d}:null; }
+  const start=resolve(parts[0],true), end=resolve(parts[1],false);
+  return (start && end) ? {start,end} : null;
+}
+function docxParseGridTable(rows, year){
+  const colCount = Math.max(...rows.map(r=>r.length));
+  const isSpacerCol=[];
+  for(let c=0;c<colCount;c++) isSpacerCol[c] = rows.every(r=>!r[c]||!r[c].text||!r[c].text.trim());
+  const dataCols=[]; for(let c=0;c<colCount;c++) if(!isSpacerCol[c]) dataCols.push(c);
+  const blocks=[]; for(let i=0;i+2<dataCols.length;i+=3) blocks.push([dataCols[i],dataCols[i+1],dataCols[i+2]]);
+
+  const raw=[];
+  const lastMonthByBlock={};
+  rows.forEach(row=>{
+    blocks.forEach(([mIdx,rIdx,nIdx])=>{
+      const monthCell=row[mIdx], rangeCell=row[rIdx], noteCell=row[nIdx];
+      if(!monthCell||!rangeCell||!noteCell) return;
+      if(monthCell.text && monthCell.text.trim()) lastMonthByBlock[mIdx]=monthCell.text.trim();
+      const monthName = lastMonthByBlock[mIdx];
+      const mi = monthName ? docxMonthIndex(monthName) : -1;
+      if(mi<0) return;
+      const weekRange = docxParseWeekRangeGrid(rangeCell.text, mi, year);
+      if(!weekRange) return;
+      const fragments = (noteCell.paragraphs && noteCell.paragraphs.length) ? noteCell.paragraphs : [noteCell.text];
+      fragments.forEach(fragRaw=>{
+        const frag=(fragRaw||'').trim();
+        if(!frag || docxLooksLikeHolidayNote(frag)) return;
+        const dayOverride = frag.match(/^(.*?)\s*\((\d{1,2})(?:-(\d{1,2}))?\)$/);
+        let code,start,end;
+        if(dayOverride){
+          code = dayOverride[1].trim();
+          const d1=parseInt(dayOverride[2],10), d2=dayOverride[3]?parseInt(dayOverride[3],10):d1;
+          if(d2<d1){
+            let pmi=mi-1, py=year; if(pmi<0){pmi=11;py=year-1;}
+            start = docxIsoDate(py,pmi,d1); end = docxIsoDate(year,mi,d2);
+          } else {
+            start = docxIsoDate(year,mi,d1); end = docxIsoDate(year,mi,d2);
+          }
+        } else {
+          code = frag; start = weekRange.start; end = weekRange.end;
+        }
+        code = docxNormalizeCode(code);
+        if(!code) return;
+        raw.push({code,start,end});
+      });
+    });
+  });
+  raw.sort((a,b)=>a.start.localeCompare(b.start));
+  const merged=[];
+  raw.forEach(r=>{
+    const prev = merged.find(m=>m.code===r.code && docxDaysBetween(m.end,r.start)<=4);
+    if(prev){ if(r.start<prev.start) prev.start=r.start; if(r.end>prev.end) prev.end=r.end; }
+    else merged.push({...r});
+  });
+  return merged.map(r=>({...r, lang:'interp', note:''}));
+}
+
+async function parseDocxFile(file){
+  const buf = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+  const docXmlFile = zip.file('word/document.xml');
+  if(!docXmlFile) throw new Error('Not a valid .docx file (no word/document.xml found).');
+  const docXml = await docXmlFile.async('string');
+  const fnFile = zip.file('word/footnotes.xml');
+  const fnXml = fnFile ? await fnFile.async('string') : null;
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(docXml, 'application/xml');
+  const fnDoc = fnXml ? parser.parseFromString(fnXml, 'application/xml') : null;
+  const footnoteMap = docxParseFootnotes(fnDoc);
+
+  const ts = doc.getElementsByTagNameNS(DOCX_W_NS,'t');
+  let titleText=''; for(let i=0;i<Math.min(ts.length,60);i++) titleText += ts[i].textContent + ' ';
+  const yearM = titleText.match(/FOR (\d{4})/);
+  const year = yearM ? parseInt(yearM[1],10) : new Date().getFullYear();
+  const isPreliminary = /PRELIMINARY/i.test(titleText);
+
+  const tbls = doc.getElementsByTagNameNS(DOCX_W_NS,'tbl');
+  let results = [];
+  let formatUsed = null;
+
+  for(let i=0;i<tbls.length;i++){
+    const rows = docxParseTable(tbls[i]);
+    if(!rows.length) continue;
+    const colCount = Math.max(...rows.map(r=>r.length));
+    if(colCount>=6 && rows.length>=10){
+      formatUsed = 'grid';
+      results = results.concat(docxParseGridTable(rows, year));
+    } else if(colCount===3 && rows.length>=5){
+      const firstRowJoined = rows[0].map(c=>c.text).join('|');
+      if(/OTHER EVENTS|OBSERVANCE/i.test(firstRowJoined)) continue;
+      formatUsed = 'chronological';
+      results = results.concat(docxParseChronoTable(rows, year, footnoteMap));
+    }
+  }
+
+  if(!results.length){
+    throw new Error("Couldn't find a recognisable programme table in this document (expected either the chronological list layout or the month/week grid layout).");
+  }
+  return { meetings: results, year, format: formatUsed, isPreliminary };
+}
+
 function parseFlexibleDate(str){
   if(!str) return null;
   str = str.trim();
@@ -865,6 +1142,8 @@ const importParseError = document.getElementById('importParseError');
 function openImportModal(){
   importTextarea.value='';
   importParseError.textContent='';
+  document.getElementById('docxUploadStatus').className='';
+  document.getElementById('docxUploadStatus').textContent='';
   importStepPaste.classList.remove('hidden');
   importStepPreview.classList.add('hidden');
   importOverlay.classList.remove('hidden');
@@ -919,6 +1198,41 @@ document.getElementById('importParseBtn').addEventListener('click', ()=>{
   renderImportPreview();
   importStepPaste.classList.add('hidden');
   importStepPreview.classList.remove('hidden');
+});
+
+const docxFileInput = document.getElementById('docxFileInput');
+const docxUploadStatus = document.getElementById('docxUploadStatus');
+
+docxFileInput.addEventListener('change', async ()=>{
+  const file = docxFileInput.files[0];
+  if(!file) return;
+  docxUploadStatus.className='';
+  docxUploadStatus.textContent = `Reading ${file.name}\u2026`;
+  importParseError.textContent='';
+  try{
+    if(typeof JSZip === 'undefined'){
+      throw new Error('The .docx reader library failed to load (needs internet access to cdnjs.cloudflare.com). Paste the meetings manually instead, or check your network/firewall settings.');
+    }
+    const result = await parseDocxFile(file);
+    importParsedRows = result.meetings.map(m=>({
+      code: m.code,
+      profile: detectProfile(m.code),
+      start: m.start,
+      end: m.end,
+      lang: m.lang,
+      note: m.note || '',
+      error: (!m.code || !m.start) ? 'missing code or date' : ''
+    }));
+    docxUploadStatus.className='ok';
+    docxUploadStatus.textContent = `\u2713 Read ${importParsedRows.length} meetings from ${file.name} (${result.format} format, ${result.year})`;
+    renderImportPreview();
+    importStepPaste.classList.add('hidden');
+    importStepPreview.classList.remove('hidden');
+  } catch(err){
+    docxUploadStatus.className='err';
+    docxUploadStatus.textContent = '\u2717 ' + err.message;
+  }
+  docxFileInput.value = '';
 });
 
 document.getElementById('importBack').addEventListener('click', ()=>{
