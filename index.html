@@ -866,11 +866,11 @@ function renderEditor(){
     tr.querySelectorAll('[data-field]').forEach(el=>{
       el.addEventListener('input', ()=>{
         m[el.dataset.field]=el.value;
-        recompute();
+        recomputeCalendarOnly();
       });
       el.addEventListener('change', ()=>{
         m[el.dataset.field]=el.value;
-        recompute();
+        recomputeCalendarOnly();
       });
     });
     tr.querySelector('[data-action="delete"]').addEventListener('click', ()=>{
@@ -1406,7 +1406,7 @@ function renderHolidaysEditor(){
   holidaysBody.querySelectorAll('[data-hfield]').forEach(el=>{
     el.addEventListener('input', ()=>{
       const h = customHolidays.find(x=>x.id==el.dataset.hid);
-      if(h){ h[el.dataset.hfield]=el.value; recompute(); }
+      if(h){ h[el.dataset.hfield]=el.value; recomputeCalendarOnly(); }
     });
   });
   holidaysBody.querySelectorAll('[data-hdelete]').forEach(btn=>{
@@ -1924,6 +1924,19 @@ document.getElementById('viewRangeReset').addEventListener('click', ()=>{
 function recompute(){
   renderDeadlines();
   renderHolidaysEditor();
+  renderCalendar();
+  applyPageBreaks();
+  saveState();
+}
+
+// Same as recompute(), but skips rebuilding the editor tables themselves.
+// Safe to call from an input's own keystroke handler - rebuilding a table
+// destroys and recreates its inputs, which kicks focus out of whatever the
+// user is actively typing into. Use this whenever the change is just a data
+// edit within a row that's already on screen (not an add/remove/toggle,
+// which does need the row list to change and should use recompute()).
+function recomputeCalendarOnly(){
+  renderDeadlines();
   renderCalendar();
   applyPageBreaks();
   saveState();
