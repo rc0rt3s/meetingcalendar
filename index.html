@@ -66,7 +66,10 @@
     --sans: "Public Sans","Segoe UI",system-ui,-apple-system,sans-serif;
   }
   *{box-sizing:border-box;}
-  html,body{margin:0;padding:0;}
+  html,body{margin:0;padding:0;scrollbar-width:none;-ms-overflow-style:none;}
+  html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0;}
+  .cal-wrap,.import-preview-wrap,.scroll-clean{scrollbar-width:none;-ms-overflow-style:none;}
+  .cal-wrap::-webkit-scrollbar,.import-preview-wrap::-webkit-scrollbar,.scroll-clean::-webkit-scrollbar{display:none;width:0;height:0;}
   body{
     background:var(--paper);
     color:var(--ink);
@@ -374,25 +377,13 @@
   footer.notes ul{margin:0;padding-left:18px;}
   footer.notes li{margin-bottom:3px;}
 
-  /* ---------- print icon + popover ---------- */
+  /* ---------- print icon ---------- */
   .icon-btn{
-    background:#fff;border:1px solid var(--navy);border-radius:5px;
-    font-size:15px;font-weight:700;padding:6px 14px 6px 11px;cursor:pointer;color:var(--navy);
+    background:var(--navy);border:1px solid var(--navy);border-radius:var(--radius);
+    font-size:15px;font-weight:700;padding:6px 14px 6px 11px;cursor:pointer;color:#fff;
     line-height:1;display:inline-flex;align-items:center;gap:7px;
   }
-  .icon-btn:hover{background:var(--paper-2);}
-  .print-popover{
-    position:absolute;top:calc(100% + 8px);right:0;
-    background:#fff;border:1px solid var(--line);border-radius:8px;
-    box-shadow:0 10px 30px rgba(14,33,56,.18);
-    padding:14px 16px;width:230px;z-index:80;
-    display:flex;flex-direction:column;gap:10px;
-    text-align:left;
-  }
-  .print-popover.hidden{display:none;}
-  .print-popover label.field{color:var(--ink-soft);font-size:11px;display:flex;flex-direction:column;gap:3px;}
-  .print-popover select,.print-popover input[type=number]{width:100%;}
-  .print-popover button{width:100%;}
+  .icon-btn:hover{background:var(--navy-2);}
 
   /* ---------- print settings panel (legacy, retained for spacing rules) ---------- */
   .print-settings{
@@ -558,23 +549,11 @@
         <div class="item"><span class="bar eng" style="padding:1px 6px;font-size:10px;">Session</span>English only</div>
         <div class="item no-print stamp" id="screenStamp"></div>
         <div class="item no-print" id="syncStatus" title="">&#9729; Connecting&hellip;</div>
-        <div class="item no-print" style="margin-left:auto;position:relative;">
-          <button class="icon-btn" id="printIconBtn" title="Print settings">&#128424;&nbsp;Print</button>
-          <div class="print-popover hidden" id="printPopover">
-            <label class="field">Paper size
-              <select id="pageSize">
-                <option value="A3">A3</option>
-                <option value="A4">A4</option>
-              </select>
-            </label>
-            <label class="field">Months per printed page
-              <input type="number" id="monthsPerPage" min="1" max="24" value="12">
-            </label>
-            <button onclick="window.print()">Print / save as PDF</button>
-          </div>
+        <div class="item no-print" style="margin-left:auto;">
+          <button class="icon-btn" id="printIconBtn" title="Print">&#128424;&nbsp;Print</button>
         </div>
       </div>
-      <div class="cal-wrap" id="calendarWrap"></div>
+      <div class="cal-wrap scroll-clean" id="calendarWrap"></div>
     </div>
   </section>
 
@@ -651,7 +630,7 @@
       <div class="subtab-panel" id="subpanel-deadlines">
         <h3 class="subhead">Computed deadlines</h3>
         <p class="subhead-sub">Sorted by session start date. Weekday shown in grey; flagged in red if it isn't a Friday.</p>
-        <div style="max-height:420px;overflow-y:auto;">
+        <div class="scroll-clean" style="max-height:420px;overflow-y:auto;">
           <table class="deadlines" id="deadlinesTable">
             <thead>
               <tr>
@@ -1686,27 +1665,28 @@ function renderCalendar(){
 }
 
 /* =====================================================================
-   PRINT SETTINGS  (paper size / pagination) — landscape only, calendar-only always
+   PRINT SETTINGS  (fixed: A3 landscape, 12 months per page, calendar-only always)
 ===================================================================== */
+const PRINT_PAGE_SIZE = 'A3';
+const PRINT_MONTHS_PER_PAGE = 12;
+
 function applyPrintSettings(){
-  const size = document.getElementById('pageSize').value;
   let styleEl = document.getElementById('dynPageSize');
   if(!styleEl){
     styleEl = document.createElement('style');
     styleEl.id = 'dynPageSize';
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = `@media print{ @page{ size: ${size} landscape; margin: 8mm; } }`;
+  styleEl.textContent = `@media print{ @page{ size: ${PRINT_PAGE_SIZE} landscape; margin: 8mm; } }`;
 
   applyPageBreaks();
   updateStamp();
 }
 
 function applyPageBreaks(){
-  const perPage = Math.max(1, parseInt(document.getElementById('monthsPerPage').value, 10) || 12);
   const blocks = document.querySelectorAll('#calendarWrap .month-block');
   blocks.forEach((b,i)=>{
-    b.classList.toggle('page-break', i>0 && i % perPage === 0);
+    b.classList.toggle('page-break', i>0 && i % PRINT_MONTHS_PER_PAGE === 0);
   });
 }
 
@@ -1717,18 +1697,8 @@ function updateStamp(){
   document.getElementById('screenStamp').textContent = txt;
 }
 
-document.getElementById('pageSize').addEventListener('change', applyPrintSettings);
-document.getElementById('monthsPerPage').addEventListener('input', ()=>{ applyPageBreaks(); });
-
-/* ---- print popover open/close ---- */
-const printIconBtn = document.getElementById('printIconBtn');
-const printPopover = document.getElementById('printPopover');
-printIconBtn.addEventListener('click', e=>{
-  e.stopPropagation();
-  printPopover.classList.toggle('hidden');
-});
-printPopover.addEventListener('click', e=>e.stopPropagation());
-document.addEventListener('click', ()=>{ printPopover.classList.add('hidden'); });
+/* ---- print button: goes straight to the print dialog ---- */
+document.getElementById('printIconBtn').addEventListener('click', ()=>{ window.print(); });
 
 /* =====================================================================
    TABS + PIN-GATED SETTINGS
