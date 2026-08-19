@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DS Meeting &amp; Deadline Calendar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module">
   // Shared cloud sync so every user, on any device, sees the same data.
@@ -39,26 +42,28 @@
 </script>
 <style>
   :root{
-    --navy:#0e2138;
-    --navy-2:#173a5e;
+    --navy:#1B2A4A;
+    --navy-2:#101B30;
     --steel:#3f5a75;
-    --paper:#f4f9fd;
-    --paper-2:#e7f1f9;
-    --ink:#1b2430;
-    --ink-soft:#5a6472;
-    --line:#d6e5f0;
-    --brand:#3e88d6;
-    --brand-dark:#2a6bb0;
-    --bulky:#c99a2e;
-    --nonbulky:#c0632e;
+    --paper:#F7F8F9;
+    --paper-2:#EEF0F2;
+    --ink:#20242D;
+    --ink-soft:#5B6472;
+    --line:#DEE1E5;
+    --accent:#2F7A6B;
+    --accent-dark:#1F5347;
+    --bulky:#B8863E;
+    --nonbulky:#B24C2C;
     --comments:#6b7280;
-    --publish:#1c5a7a;
+    --publish:#6B3F5C;
     --english-only:#9aa3ad;
     --ok:#2f6b4f;
     --warn:#a13a2f;
-    --radius:6px;
+    --flag-red:#B3261E;
+    --holiday:#D9822B;
+    --radius:2px;
     --mono: "IBM Plex Mono","SFMono-Regular",Consolas,monospace;
-    --sans: "IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+    --sans: "Public Sans","Segoe UI",system-ui,-apple-system,sans-serif;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
@@ -71,17 +76,15 @@
     padding-bottom:80px;
   }
   header.masthead{
-    background:var(--paper);
-    color:var(--ink);
+    background:var(--navy);
+    color:#fff;
     padding:0;
-    border-bottom:3px solid var(--brand);
-    box-shadow:0 2px 6px rgba(14,33,56,.08);
   }
   .masthead-inner{
     display:flex;
     align-items:center;
     gap:10px;
-    padding:8px 28px;
+    padding:10px 28px;
     max-width:1500px;
     margin:0 auto;
   }
@@ -90,12 +93,11 @@
     background:#fff;
     border-radius:50%;
     padding:2px;
-    box-shadow:0 0 0 1.5px var(--brand);
   }
   .masthead-text .tool-name{
     margin:0;
-    color:var(--navy);
-    font-size:13px;
+    color:#fff;
+    font-size:13.5px;
     font-weight:600;
     letter-spacing:.01em;
   }
@@ -195,16 +197,17 @@
   #docxUploadStatus.err{color:var(--warn);font-weight:600;}
 
   section{
-    background:#fff;
-    border:1px solid var(--line);
-    border-radius:var(--radius);
-    margin-bottom:22px;
-    overflow:hidden;
+    background:transparent;
+    border:none;
+    border-bottom:1px solid var(--line);
+    border-radius:0;
+    margin-bottom:0;
+    overflow:visible;
   }
   section > .sect-head{
-    background:var(--paper-2);
-    border-bottom:1px solid var(--line);
-    padding:11px 16px;
+    background:transparent;
+    border-bottom:1px solid var(--navy);
+    padding:10px 0;
     display:flex;
     align-items:baseline;
     justify-content:space-between;
@@ -213,78 +216,86 @@
   }
   section > .sect-head h2{
     margin:0;
-    font-size:14px;
-    letter-spacing:.03em;
+    font-size:15px;
+    letter-spacing:.04em;
     text-transform:uppercase;
+    font-weight:600;
     color:var(--navy);
   }
   section > .sect-head .sub{
     font-size:12px;
     color:var(--ink-soft);
   }
-  section > .sect-body{padding:16px;}
+  section > .sect-body{padding:18px 0 26px;}
 
   /* ---------- controls ---------- */
-  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .toolbar{display:flex;gap:16px;flex-wrap:wrap;align-items:center;}
   button, .btn{
     font-family:var(--sans);
     font-size:12.5px;
     font-weight:600;
-    padding:7px 13px;
-    border-radius:5px;
+    padding:7px 14px;
+    border-radius:var(--radius);
     border:1px solid var(--navy);
     background:var(--navy);
     color:#fff;
     cursor:pointer;
     letter-spacing:.01em;
   }
-  button:hover{background:var(--navy-2);}
-  button.secondary{background:#fff;color:var(--navy);}
-  button.secondary:hover{background:var(--paper-2);}
-  button.danger{background:#fff;color:var(--warn);border-color:var(--warn);font-size:11px;padding:4px 8px;}
-  button.danger:hover{background:#fbeceb;}
-  button.tiny{font-size:11px;padding:4px 9px;}
+  button:hover{background:var(--navy-2);border-color:var(--navy-2);}
+  button.secondary{
+    background:none;color:var(--navy);border:none;
+    padding:7px 2px;text-decoration:none;
+  }
+  button.secondary:hover{text-decoration:underline;background:none;}
+  button.danger{
+    background:none;color:var(--ink-soft);border:none;
+    font-size:11px;padding:4px 2px;text-decoration:none;
+  }
+  button.danger:hover{color:var(--ink);text-decoration:underline;background:none;}
+  button.tiny{font-size:11px;padding:4px 2px;}
   select,input[type=text],input[type=date],input[type=month],input[type=number]{
     font-family:var(--sans);
     font-size:12.5px;
     padding:5px 7px;
-    border:1px solid #b9c2cc;
-    border-radius:4px;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
     background:#fff;
     color:var(--ink);
   }
   label.field{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--ink-soft);}
 
   /* ---------- editor table ---------- */
-  table.editor{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.editor{width:100%;border-collapse:collapse;font-size:13px;}
   table.editor th{
-    text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;
-    color:var(--ink-soft);border-bottom:2px solid var(--line);padding:6px 6px;
+    text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;
+    color:var(--ink-soft);border-bottom:1px solid var(--navy);padding:6px 6px 7px;
   }
-  table.editor td{border-bottom:1px solid #ece8dd;padding:5px 6px;vertical-align:middle;}
-  table.editor tr:hover{background:#fbfaf6;}
+  table.editor td{border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:middle;}
+  table.editor tr:hover{background:var(--paper-2);}
   table.editor input,table.editor select{width:100%;}
   table.editor td.narrow{width:1%;white-space:nowrap;}
+  table.editor input[type=date]{font-family:var(--mono);}
 
   /* ---------- deadlines table ---------- */
-  table.deadlines{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.deadlines{width:100%;border-collapse:collapse;font-size:13px;}
   table.deadlines th{
-    text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;
-    color:var(--ink-soft);border-bottom:2px solid var(--line);padding:7px 8px;position:sticky;top:0;background:#fff;
+    text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;
+    color:var(--ink-soft);border-bottom:1px solid var(--navy);padding:6px 8px 7px;position:sticky;top:0;background:var(--paper);
   }
-  table.deadlines td{border-bottom:1px solid #ece8dd;padding:7px 8px;}
-  table.deadlines tr:hover{background:#fbfaf6;}
+  table.deadlines td{border-bottom:1px solid var(--line);padding:5px 8px;}
+  table.deadlines tr:hover{background:var(--paper-2);}
   .code-pill{
-    display:inline-block;font-family:var(--mono);font-weight:600;font-size:11.5px;
-    background:var(--navy);color:#fff;padding:2px 7px;border-radius:3px;
+    display:inline-block;font-family:var(--mono);font-weight:700;font-size:11.5px;
+    background:var(--accent);color:#fff;padding:2px 7px;border-radius:2px;
   }
   .code-pill.eng{background:var(--english-only);}
-  .ddl{font-family:var(--mono);font-size:12px;}
-  .wk{color:var(--ink-soft);font-size:10.5px;}
-  .wk.notfri{color:var(--warn);font-weight:700;}
+  .ddl{font-family:var(--mono);font-size:12.5px;}
+  .wk{color:var(--ink-soft);font-size:10.5px;font-family:var(--mono);}
+  .wk.notfri{color:var(--flag-red);font-weight:700;}
   .na{color:#b7b2a4;font-style:italic;}
   .flag-warn{
-    display:inline-block;margin-top:2px;font-size:10px;color:var(--warn);
+    display:inline-block;margin-top:2px;font-size:10px;color:var(--flag-red);
   }
 
   /* ---------- legend ---------- */
@@ -299,13 +310,13 @@
   /* ---------- calendar ---------- */
   .cal-wrap{overflow-x:auto;}
   .month-block{display:grid;grid-template-columns:64px 1fr;border-bottom:1px solid var(--line);}
-  .month-block:nth-child(odd){background:#fbfaf6;}
+  .month-block:nth-child(odd){background:transparent;}
   .month-label{
     display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
     padding:6px 8px;border-right:1px solid var(--line);
   }
   .month-label .mname{font-weight:700;color:var(--navy);font-size:12.5px;letter-spacing:.03em;}
-  .month-label .myear{font-size:10.5px;color:var(--ink-soft);}
+  .month-label .myear{font-size:10.5px;color:var(--ink-soft);font-family:var(--mono);}
 
   :root{ --dayhead-h:36px; --lane-h:36px; }
   .month-grid2{
@@ -314,20 +325,22 @@
     grid-template-columns:repeat(31, minmax(0,1fr));
     min-width:960px;
   }
-  .daybg{border-right:1px solid #ece8dd;grid-row:1/-1;}
-  .daybg.weekend{background:#e3ddcd;}
-  .daybg.holiday{background:#f0c391;box-shadow:inset 0 0 0 1px #d99a4e;}
-  .daybg.blank{background:repeating-linear-gradient(135deg,#f2f0ea,#f2f0ea 3px,#eae7de 3px,#eae7de 6px);}
+  .daybg{border-right:1px solid var(--line);grid-row:1/-1;background:#fff;}
+  .daybg.weekend{background:var(--paper-2);}
+  .daybg.holiday{background:#F5DEC0;box-shadow:inset 0 0 0 1px var(--holiday);}
+  .daybg.blank{background:repeating-linear-gradient(135deg,#f2f2f2,#f2f2f2 3px,#e8e8e8 3px,#e8e8e8 6px);}
+  .daybg.today{box-shadow:inset 0 0 0 2px var(--accent);}
 
   .dayhead{
     grid-row:1;
-    text-align:center;font-size:13px;color:var(--ink-soft);font-weight:600;
-    border-bottom:1px solid var(--line);
+    text-align:center;font-family:var(--mono);font-size:13px;color:var(--ink-soft);font-weight:500;
+    border-bottom:1px solid var(--navy);
     display:flex;align-items:center;justify-content:center;
     height:var(--dayhead-h);
   }
-  .dayhead.weekend{color:#6b6350;font-weight:700;}
-  .dayhead.holiday{color:#7a3f0a;font-weight:700;}
+  .dayhead.weekend{color:#7a7f88;font-weight:600;}
+  .dayhead.holiday{color:#8a5416;font-weight:700;}
+  .dayhead.today{color:var(--accent-dark);font-weight:700;}
 
   .badge-cell{
     position:relative;display:flex;flex-direction:column;
@@ -347,16 +360,16 @@
   .badge.publish{background:var(--publish);}
 
   .bar{
-    height:100%;margin:2px 1px;border-radius:4px;z-index:2;
+    height:100%;margin:2px 1px;border-radius:2px;z-index:2;
     display:flex;align-items:center;justify-content:center;
-    font-size:13px;font-weight:700;letter-spacing:.01em;
-    border:1px solid rgba(0,0,0,.15);box-sizing:border-box;
+    font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.01em;
+    border:1px solid var(--line);box-sizing:border-box;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
-  .bar.interp{background:#eef1f4;color:var(--navy);border-color:#b9c2cc;}
-  .bar.eng{background:#f4f3ef;color:#8b8478;font-style:italic;border-style:dashed;}
+  .bar.interp{background:#fff;color:var(--navy);border-color:var(--ink-soft);}
+  .bar.eng{background:var(--paper-2);color:#767c86;font-style:italic;border-style:dashed;}
 
-  footer.notes{font-size:11px;color:var(--ink-soft);padding:14px 16px;border-top:1px solid var(--line);background:var(--paper-2);}
+  footer.notes{font-size:11px;color:var(--ink-soft);padding:14px 0;border-top:1px solid var(--line);background:transparent;}
   footer.notes h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--navy);}
   footer.notes ul{margin:0;padding-left:18px;}
   footer.notes li{margin-bottom:3px;}
@@ -422,7 +435,7 @@
     :root{ --dayhead-h:36px; --lane-h:36px; }
     .dayhead{font-size:12.5px;}
     .badge{font-size:11px;box-shadow:0 0 0 1px rgba(255,255,255,.7);}
-    .bar{font-size:15px;margin:2px;border-radius:4px;}
+    .bar{font-size:15px;margin:2px;border-radius:2px;}
     .month-block.page-break{break-before:page;}
   }
   @media print and (max-width: 0){ /* placeholder, real switch done via injected style */ }
@@ -538,8 +551,9 @@
         <div class="item"><span class="swatch" style="background:var(--nonbulky)"></span>Non-bulky</div>
         <div class="item"><span class="swatch" style="background:var(--comments)"></span>Commenting</div>
         <div class="item"><span class="swatch" style="background:var(--publish)"></span>4-week</div>
-        <div class="item"><span class="swatch" style="background:#f0c391;border:1px solid #d99a4e;"></span>Bank Holiday</div>
-        <div class="item"><span class="swatch" style="background:#e3ddcd;border:1px solid #c9c2ac;"></span>Weekend</div>
+        <div class="item"><span class="swatch" style="background:#F5DEC0;border:1px solid var(--holiday);"></span>Bank Holiday</div>
+        <div class="item"><span class="swatch" style="background:var(--paper-2);border:1px solid var(--line);"></span>Weekend</div>
+        <div class="item"><span class="swatch" style="background:#fff;border:2px solid var(--accent);"></span>Today</div>
         <div class="item"><span class="bar interp" style="padding:1px 6px;font-size:10px;">Session</span></div>
         <div class="item"><span class="bar eng" style="padding:1px 6px;font-size:10px;">Session</span>English only</div>
         <div class="item no-print stamp" id="screenStamp"></div>
@@ -1605,13 +1619,18 @@ function renderCalendar(){
     function dayCellClass(d){
       if(d>nDays) return 'blank';
       const info=dayInfo[d];
-      if(info.holiday) return 'holiday';
-      if(info.weekend) return 'weekend';
-      return '';
+      let cls = '';
+      if(info.holiday) cls='holiday';
+      else if(info.weekend) cls='weekend';
+      const today = new Date();
+      if(y===today.getFullYear() && m===today.getMonth()+1 && d===today.getDate()) cls += ' today';
+      return cls.trim();
     }
     function dayTitle(d){
       if(d>nDays) return '';
-      return dayInfo[d].label || '';
+      const today = new Date();
+      const isToday = y===today.getFullYear() && m===today.getMonth()+1 && d===today.getDate();
+      return [dayInfo[d].label, isToday?'Today':''].filter(Boolean).join(' \u2014 ');
     }
 
     const grid = document.createElement('div');
