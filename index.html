@@ -5,6 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DS Meeting &amp; Deadline Calendar</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module">
+  // Shared cloud sync so every user, on any device, sees the same data.
+  // Falls back to local-only mode (localStorage) if this can't load or connect -
+  // the rest of the app never assumes Firebase is available.
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getFirestore, doc, setDoc, onSnapshot, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSy8FhF4wot4C0FUMWB6T2ZUoxqxVs7FLbW4",
+    authDomain: "meetingcalendar-38c84.firebaseapp.com",
+    projectId: "meetingcalendar-38c84",
+    storageBucket: "meetingcalendar-38c84.firebasestorage.app",
+    messagingSenderId: "567860360853",
+    appId: "1:567860360853:web:a28be114d9155b7aa60d9c"
+  };
+
+  function announce(status, extra){
+    window.__fb = Object.assign({ status }, extra);
+    window.dispatchEvent(new CustomEvent('firebase-status', { detail: window.__fb }));
+  }
+
+  try{
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const ref = doc(db, 'ds_calendar', 'shared_v1');
+    announce('ready', { db, ref, setDoc, onSnapshot, serverTimestamp });
+  } catch(e){
+    announce('unavailable', { error: String(e && e.message || e) });
+  }
+</script>
 <style>
   :root{
     --navy:#0e2138;
@@ -258,6 +290,10 @@
   /* ---------- legend ---------- */
   .legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:11.5px;color:var(--ink-soft);}
   .legend .item{display:flex;align-items:center;gap:6px;}
+  #syncStatus{font-size:11px;font-weight:600;}
+  #syncStatus.sync-ok{color:var(--ok);}
+  #syncStatus.sync-connecting{color:var(--ink-soft);}
+  #syncStatus.sync-warn{color:var(--warn);cursor:help;}
   .swatch{width:12px;height:12px;border-radius:2px;display:inline-block;}
 
   /* ---------- calendar ---------- */
@@ -507,6 +543,7 @@
         <div class="item"><span class="bar interp" style="padding:1px 6px;font-size:10px;">Session</span></div>
         <div class="item"><span class="bar eng" style="padding:1px 6px;font-size:10px;">Session</span>English only</div>
         <div class="item no-print stamp" id="screenStamp"></div>
+        <div class="item no-print" id="syncStatus" title="">&#9729; Connecting&hellip;</div>
         <div class="item no-print" style="margin-left:auto;position:relative;">
           <button class="icon-btn" id="printIconBtn" title="Print settings">&#128424;&nbsp;Print</button>
           <div class="print-popover hidden" id="printPopover">
@@ -1750,6 +1787,131 @@ function recompute(){
   renderHolidaysEditor();
   renderCalendar();
   applyPageBreaks();
+  saveState();
+}
+
+/* =====================================================================
+   PERSISTENCE  (shared cloud sync via Firestore, with localStorage as a
+   local cache and automatic fallback if the cloud is unreachable)
+===================================================================== */
+const STORAGE_KEY = 'ds_meeting_calendar_v1';
+let storageAvailable = true;
+let cloudMode = 'connecting'; // 'connecting' | 'synced' | 'local-only'
+let suppressNextCloudEcho = false; // avoid reacting to our own writes
+let lastPushedJSON = null;
+let cloudPushTimer = null;
+
+function currentStatePayload(){
+  return {
+    meetings,
+    customHolidays,
+    ukHolidaysEnabled,
+    excludedUkDates: Array.from(excludedUkDates)
+  };
+}
+
+function saveState(){
+  // local cache - immediate, cheap, always attempted
+  if(storageAvailable){
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign({savedAt:new Date().toISOString()}, currentStatePayload())));
+    } catch(e){
+      storageAvailable = false;
+      console.warn('Could not save to localStorage:', e.message);
+    }
+  }
+  // cloud push - debounced, only if Firestore connected
+  if(window.__fb && window.__fb.status==='ready'){
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(pushToCloud, 700);
+  }
+}
+
+async function pushToCloud(){
+  if(!(window.__fb && window.__fb.status==='ready')) return;
+  const payload = currentStatePayload();
+  const json = JSON.stringify(payload);
+  if(json === lastPushedJSON) return; // nothing changed since last push
+  try{
+    suppressNextCloudEcho = true;
+    lastPushedJSON = json;
+    await window.__fb.setDoc(window.__fb.ref, Object.assign({}, payload, { updatedAt: window.__fb.serverTimestamp() }));
+    setSyncStatus('synced');
+  } catch(e){
+    console.warn('Cloud save failed, staying in local-only mode:', e.message);
+    setSyncStatus('local-only');
+  }
+}
+
+function applyRemoteState(data){
+  if(!data || !Array.isArray(data.meetings)) return;
+  meetings = data.meetings.map(m=>newMeeting(m));
+  if(Array.isArray(data.customHolidays)) customHolidays = data.customHolidays.map(h=>newCustomHoliday(h));
+  if(typeof data.ukHolidaysEnabled==='boolean') ukHolidaysEnabled = data.ukHolidaysEnabled;
+  if(Array.isArray(data.excludedUkDates)) excludedUkDates = new Set(data.excludedUkDates);
+  seq = Math.max(seq, ...meetings.map(m=>m.id||0), 0) + 1;
+  hSeq = Math.max(hSeq, ...customHolidays.map(h=>h.id||0), 0) + 1;
+  renderEditor();
+  recompute();
+}
+
+function setSyncStatus(status){
+  cloudMode = status;
+  const el = document.getElementById('syncStatus');
+  if(!el) return;
+  if(status==='synced'){ el.textContent='\u2601 Synced'; el.className='sync-ok'; el.title='Shared with everyone viewing this page'; }
+  else if(status==='connecting'){ el.textContent='\u2601 Connecting\u2026'; el.className='sync-connecting'; el.title=''; }
+  else { el.textContent='\u26A0 Local only'; el.className='sync-warn'; el.title='Could not reach the shared database - changes here only save to this browser'; }
+}
+
+function loadLocalState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return false;
+    const data = JSON.parse(raw);
+    applyRemoteState(data);
+    return true;
+  } catch(e){
+    storageAvailable = false;
+    console.warn('Could not load from localStorage:', e.message);
+    return false;
+  }
+}
+
+function initCloudSync(){
+  if(!(window.__fb && window.__fb.status==='ready')){
+    setSyncStatus('local-only');
+    return;
+  }
+  try{
+    window.__fb.onSnapshot(window.__fb.ref, snap=>{
+      if(suppressNextCloudEcho && snap.metadata.hasPendingWrites){
+        return; // our own optimistic local echo - ignore
+      }
+      suppressNextCloudEcho = false;
+      if(!snap.exists()){
+        // nothing in the cloud yet - seed it with whatever we're showing now
+        pushToCloud();
+        setSyncStatus('synced');
+        return;
+      }
+      const data = snap.data();
+      const json = JSON.stringify({
+        meetings: data.meetings, customHolidays: data.customHolidays,
+        ukHolidaysEnabled: data.ukHolidaysEnabled, excludedUkDates: data.excludedUkDates
+      });
+      setSyncStatus('synced');
+      if(json === lastPushedJSON) return; // this is just our own confirmed write
+      lastPushedJSON = json;
+      applyRemoteState(data);
+    }, err=>{
+      console.warn('Cloud sync error, staying in local-only mode:', err.message);
+      setSyncStatus('local-only');
+    });
+  } catch(e){
+    console.warn('Could not start cloud sync:', e.message);
+    setSyncStatus('local-only');
+  }
 }
 
 document.getElementById('rangeStart').addEventListener('change', recompute);
@@ -1764,12 +1926,26 @@ document.getElementById('logoImg').src = LOGO_DATA_URI;
   link.href = LOGO_DATA_URI;
 })();
 
-// initial load
-meetings = EXAMPLE_2027.map(m=>newMeeting(m));
+// initial load: render immediately from the local cache (or the example
+// data) so the page is never blocked waiting on a network round-trip.
+// Cloud sync then attaches independently and reconciles in afterward,
+// whenever Firebase resolves (or gives up).
+if(!loadLocalState()){
+  meetings = EXAMPLE_2027.map(m=>newMeeting(m));
+}
 renderEditor();
 autoRange();
 recompute();
 applyPrintSettings();
+
+let firebaseHandled = false;
+function handleFirebaseStatus(){
+  if(firebaseHandled) return;
+  firebaseHandled = true;
+  initCloudSync();
+}
+window.addEventListener('firebase-status', handleFirebaseStatus);
+setTimeout(handleFirebaseStatus, 2500); // fail-safe if Firebase never responds (e.g. blocked network)
 </script>
 
 </body>
