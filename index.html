@@ -124,6 +124,21 @@
     border-bottom:2px solid #fff;
   }
   nav.tabs #settingsTabBtn{font-size:16px;padding:7px 15px;line-height:1;}
+  .view-range-control{position:relative;}
+  .view-range-btn{font-weight:500 !important;color:var(--ink-soft) !important;}
+  .view-range-btn.custom{color:var(--accent-dark) !important;font-weight:600 !important;}
+  .view-range-popover{
+    position:absolute;top:calc(100% + 6px);left:0;
+    background:#fff;border:1px solid var(--line);border-radius:8px;
+    box-shadow:0 10px 30px rgba(14,33,56,.18);
+    padding:14px 16px;width:220px;z-index:90;
+    display:flex;flex-direction:column;gap:10px;text-align:left;
+  }
+  .view-range-popover.hidden{display:none;}
+  .view-range-popover label.field{color:var(--ink-soft);font-size:11px;display:flex;flex-direction:column;gap:3px;}
+  .view-range-popover input{width:100%;}
+  .view-range-popover .modal-actions{display:flex;gap:8px;margin-top:2px;}
+  .view-range-popover .modal-actions button{flex:1;font-size:11.5px;padding:6px 8px;}
   .tab-panel{display:none;}
   .tab-panel.active{display:block;}
 
@@ -364,13 +379,14 @@
 
   .bar{
     height:100%;margin:2px 1px;border-radius:2px;z-index:2;
-    display:flex;align-items:center;justify-content:center;
-    font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.01em;
-    border:1px solid var(--line);box-sizing:border-box;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    display:flex;align-items:center;justify-content:center;padding:0 3px;
+    font-family:var(--mono);font-size:16px;font-weight:700;letter-spacing:.01em;
+    border:1px solid var(--ink-soft);box-sizing:border-box;
+    white-space:nowrap;overflow:hidden;text-overflow:clip;
   }
+  .bar.bottom-align{align-items:flex-end;padding-bottom:1px;}
   .bar.interp{background:#fff;color:var(--navy);border-color:var(--ink-soft);}
-  .bar.eng{background:var(--paper-2);color:#767c86;font-style:italic;border-style:dashed;}
+  .bar.eng{background:var(--paper-2);color:#767c86;font-style:italic;border-color:var(--ink-soft);}
 
   footer.notes{font-size:11px;color:var(--ink-soft);padding:14px 0;border-top:1px solid var(--line);background:transparent;}
   footer.notes h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--navy);}
@@ -426,7 +442,7 @@
     :root{ --dayhead-h:36px; --lane-h:36px; }
     .dayhead{font-size:12.5px;}
     .badge{font-size:11px;box-shadow:0 0 0 1px rgba(255,255,255,.7);}
-    .bar{font-size:15px;margin:2px;border-radius:2px;}
+    .bar{font-size:18px;margin:2px;border-radius:2px;}
     .month-block.page-break{break-before:page;}
   }
   @media print and (max-width: 0){ /* placeholder, real switch done via injected style */ }
@@ -525,8 +541,26 @@
 
   <nav class="tabs no-print">
     <button class="tab-btn active" data-tab="calendar">Calendar</button>
+    <div class="view-range-control">
+      <button class="tab-btn view-range-btn" id="viewRangeBtn" title="Change which months are shown">Default view</button>
+      <div class="view-range-popover hidden" id="viewRangePopover">
+        <label class="field">Start month
+          <input type="month" id="viewRangeStartInput">
+        </label>
+        <label class="field">End month
+          <input type="month" id="viewRangeEndInput">
+        </label>
+        <div class="modal-error" id="viewRangeError"></div>
+        <div class="modal-actions">
+          <button class="secondary" id="viewRangeReset">Reset to default</button>
+          <button id="viewRangeApply">OK</button>
+        </div>
+      </div>
+    </div>
     <button class="tab-btn" id="settingsTabBtn" data-tab="settings" title="Settings (PIN protected)">&#9881;</button>
   </nav>
+  <input type="month" id="rangeStart" style="display:none">
+  <input type="month" id="rangeEnd" style="display:none">
 
   <!-- ============ CALENDAR ============ -->
   <section class="tab-panel active" id="panel-calendar">
@@ -601,13 +635,6 @@
           <button id="addRowBtn">+ Add meeting</button>
           <button id="importBtn" class="secondary">&#128229; Import meetings</button>
           <button id="loadExampleBtn" class="secondary">Load 2027 preliminary programme (example)</button>
-          <span style="flex:1"></span>
-          <label class="field">Calendar range start
-            <input type="month" id="rangeStart">
-          </label>
-          <label class="field">Calendar range end
-            <input type="month" id="rangeEnd">
-          </label>
         </div>
         <div style="overflow-x:auto;">
           <table class="editor" id="editorTable">
@@ -1309,7 +1336,7 @@ document.getElementById('importCommitBtn').addEventListener('click', ()=>{
   if(mode==='replace') meetings = newRows;
   else meetings = meetings.concat(newRows);
   renderEditor();
-  autoRange();
+  applyViewRange();
   recompute();
   closeImportModal();
 });
@@ -1632,12 +1659,22 @@ function renderCalendar(){
       inner += `<div class="dayhead ${cls}" style="grid-column:${d}"${t?` title="${escapeHtml(t)}"`:''}>${d}</div>`;
     }
 
-    // session bars - split at weekends, placed in their assigned lane row (row 2 = lane 0)
+    // session bars - split at weekends, placed in their assigned lane row (row 2 = lane 0).
+    // Only lane 0 shares a row with the deadline badges, so only those bars need
+    // checking for whether a badge stack falls within their date range.
     segments.forEach(seg=>{
       const runs = splitByWeekday(seg.startDay, seg.endDay, y, m);
       const barClass = seg.lang==='eng' ? 'bar eng' : 'bar interp';
       runs.forEach(([s,e])=>{
-        inner += `<div class="${barClass}" style="grid-column:${s} / ${e+1}; grid-row:${seg.lane+2};" title="${escapeHtml(seg.code)}">${escapeHtml(seg.code)}</div>`;
+        let hasBadgeOverlap = false;
+        if(seg.lane===0){
+          for(let d=s; d<=e; d++){
+            const iso = toISO(new Date(y,m-1,d));
+            if(events[iso] && events[iso].length){ hasBadgeOverlap = true; break; }
+          }
+        }
+        const cls = barClass + (hasBadgeOverlap ? ' bottom-align' : '');
+        inner += `<div class="${cls}" style="grid-column:${s} / ${e+1}; grid-row:${seg.lane+2};" title="${escapeHtml(seg.code)}">${escapeHtml(seg.code)}</div>`;
       });
     });
 
@@ -1662,7 +1699,38 @@ function renderCalendar(){
     block.appendChild(grid);
     wrap.appendChild(block);
   });
+
+  fitBarText(wrap);
 }
+
+// Shrink session-bar text down (never below 7px) until it fits its cell,
+// instead of letting it clip - only kicks in for narrow/short bars.
+function fitBarText(container){
+  container.querySelectorAll('.bar').forEach(el=>{
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    const minSize = 7;
+    let guard = 0;
+    while(el.scrollWidth > el.clientWidth && size > minSize && guard < 24){
+      size -= 0.5;
+      el.style.fontSize = size + 'px';
+      guard++;
+    }
+  });
+}
+
+// The shrink-to-fit above bakes in a pixel size for whichever layout was on
+// screen at the time - screen and print use different column widths, so the
+// fitted size must be recalculated for whichever context is actually active.
+window.addEventListener('beforeprint', ()=>{
+  const wrap = document.getElementById('calendarWrap');
+  wrap.querySelectorAll('.bar').forEach(el=>{ el.style.fontSize=''; });
+  fitBarText(wrap);
+});
+window.addEventListener('afterprint', ()=>{
+  const wrap = document.getElementById('calendarWrap');
+  wrap.querySelectorAll('.bar').forEach(el=>{ el.style.fontSize=''; });
+  fitBarText(wrap);
+});
 
 /* =====================================================================
    PRINT SETTINGS  (fixed: A3 landscape, 12 months per page, calendar-only always)
@@ -1770,6 +1838,88 @@ function autoRange(){
   document.getElementById('rangeStart').value = `${startY}-${String(startM).padStart(2,'0')}`;
   document.getElementById('rangeEnd').value = `${endY}-${String(endM).padStart(2,'0')}`;
 }
+
+/* =====================================================================
+   PERSONAL VIEW RANGE  (per-browser only - never synced to the shared
+   cloud data, so each person can look at a different stretch of months
+   without affecting anyone else's view)
+===================================================================== */
+const VIEW_RANGE_KEY = 'ds_calendar_view_range_v1';
+
+function loadViewRangePreference(){
+  try{
+    const raw = localStorage.getItem(VIEW_RANGE_KEY);
+    if(!raw) return null;
+    const data = JSON.parse(raw);
+    if(data && /^\d{4}-\d{2}$/.test(data.start) && /^\d{4}-\d{2}$/.test(data.end)) return data;
+  } catch(e){}
+  return null;
+}
+function saveViewRangePreference(start, end){
+  try{ localStorage.setItem(VIEW_RANGE_KEY, JSON.stringify({start, end})); } catch(e){}
+}
+function clearViewRangePreference(){
+  try{ localStorage.removeItem(VIEW_RANGE_KEY); } catch(e){}
+}
+
+function monthLabelShort(ym){
+  const [y,m] = ym.split('-').map(Number);
+  return `${MONTH_NAMES[m-1].slice(0,3)} ${y}`;
+}
+function updateViewRangeButtonLabel(){
+  const pref = loadViewRangePreference();
+  const btn = document.getElementById('viewRangeBtn');
+  if(pref){
+    btn.textContent = `${monthLabelShort(pref.start)} \u2013 ${monthLabelShort(pref.end)}`;
+    btn.classList.add('custom');
+  } else {
+    btn.textContent = 'Default view';
+    btn.classList.remove('custom');
+  }
+}
+
+function applyViewRange(){
+  const pref = loadViewRangePreference();
+  if(pref){
+    document.getElementById('rangeStart').value = pref.start;
+    document.getElementById('rangeEnd').value = pref.end;
+  } else {
+    autoRange();
+  }
+  updateViewRangeButtonLabel();
+}
+
+const viewRangeBtn = document.getElementById('viewRangeBtn');
+const viewRangePopover = document.getElementById('viewRangePopover');
+const viewRangeStartInput = document.getElementById('viewRangeStartInput');
+const viewRangeEndInput = document.getElementById('viewRangeEndInput');
+const viewRangeError = document.getElementById('viewRangeError');
+
+viewRangeBtn.addEventListener('click', e=>{
+  e.stopPropagation();
+  viewRangeStartInput.value = document.getElementById('rangeStart').value;
+  viewRangeEndInput.value = document.getElementById('rangeEnd').value;
+  viewRangeError.textContent = '';
+  viewRangePopover.classList.toggle('hidden');
+});
+viewRangePopover.addEventListener('click', e=>e.stopPropagation());
+document.addEventListener('click', ()=>{ viewRangePopover.classList.add('hidden'); });
+
+document.getElementById('viewRangeApply').addEventListener('click', ()=>{
+  const s = viewRangeStartInput.value, en = viewRangeEndInput.value;
+  if(!s || !en){ viewRangeError.textContent = 'Pick both months.'; return; }
+  if(s > en){ viewRangeError.textContent = 'Start must be before end.'; return; }
+  saveViewRangePreference(s, en);
+  applyViewRange();
+  recompute();
+  viewRangePopover.classList.add('hidden');
+});
+document.getElementById('viewRangeReset').addEventListener('click', ()=>{
+  clearViewRangePreference();
+  applyViewRange();
+  recompute();
+  viewRangePopover.classList.add('hidden');
+});
 
 function recompute(){
   renderDeadlines();
@@ -1923,7 +2073,7 @@ if(!loadLocalState()){
   meetings = EXAMPLE_2027.map(m=>newMeeting(m));
 }
 renderEditor();
-autoRange();
+applyViewRange();
 recompute();
 applyPrintSettings();
 
