@@ -293,6 +293,17 @@
   table.editor tr:hover{background:var(--paper-2);}
   table.editor input,table.editor select{width:100%;}
   table.editor td.narrow{width:1%;white-space:nowrap;}
+  tr.year-group-row td{border-bottom:1px solid var(--navy);padding:10px 6px 6px;}
+  .year-group-bar{display:flex;align-items:center;gap:14px;}
+  .year-toggle{
+    background:none;border:none;color:var(--navy);font-family:var(--sans);
+    font-size:13px;font-weight:600;padding:2px 0;cursor:pointer;
+    display:flex;align-items:center;gap:8px;letter-spacing:.02em;
+  }
+  .year-toggle:hover{background:none;text-decoration:underline;}
+  .year-toggle .chevron{font-size:11px;color:var(--ink-soft);width:10px;display:inline-block;}
+  .year-toggle .year-count{font-family:var(--mono);font-weight:400;font-size:11px;color:var(--ink-soft);}
+  .year-group-bar button[data-remove-year]{margin-left:auto;font-size:10.5px;}
   table.editor input[type=date]{font-family:var(--mono);}
 
   /* ---------- deadlines table ---------- */
@@ -837,6 +848,7 @@ const EXAMPLE_2027 = [
    EDITOR RENDERING
 ===================================================================== */
 const editorBody = document.getElementById('editorBody');
+let expandedYears = new Set(); // which year groups are currently expanded (collapsed by default)
 
 function profileOptions(selected){
   return Object.entries(PROFILES).map(([k,p])=>
@@ -844,40 +856,101 @@ function profileOptions(selected){
   ).join('');
 }
 
-function renderEditor(){
-  editorBody.innerHTML='';
-  meetings.forEach(m=>{
-    const tr=document.createElement('tr');
-    tr.innerHTML = `
-      <td><input type="text" data-field="code" value="${escapeHtml(m.code)}" placeholder="e.g. MSC 113"></td>
-      <td><select data-field="profile">${profileOptions(m.profile)}</select></td>
-      <td class="narrow"><input type="date" data-field="start" value="${m.start}"></td>
-      <td class="narrow"><input type="date" data-field="end" value="${m.end}"></td>
+function meetingRowHtml(m){
+  return `
+    <tr data-mid="${m.id}">
+      <td><input type="text" data-field="code" data-mid="${m.id}" value="${escapeHtml(m.code)}" placeholder="e.g. MSC 113"></td>
+      <td><select data-field="profile" data-mid="${m.id}">${profileOptions(m.profile)}</select></td>
+      <td class="narrow"><input type="date" data-field="start" data-mid="${m.id}" value="${m.start}"></td>
+      <td class="narrow"><input type="date" data-field="end" data-mid="${m.id}" value="${m.end}"></td>
       <td>
-        <select data-field="lang">
+        <select data-field="lang" data-mid="${m.id}">
           <option value="interp" ${m.lang==='interp'?'selected':''}>Interpretation (6 langs)</option>
           <option value="eng" ${m.lang==='eng'?'selected':''}>English only</option>
         </select>
       </td>
-      <td><input type="text" data-field="note" value="${escapeHtml(m.note||'')}" placeholder="optional"></td>
-      <td class="narrow"><button class="danger" data-action="delete">Remove</button></td>
-    `;
-    tr.querySelectorAll('[data-field]').forEach(el=>{
-      el.addEventListener('input', ()=>{
-        m[el.dataset.field]=el.value;
-        recomputeCalendarOnly();
-      });
-      el.addEventListener('change', ()=>{
-        m[el.dataset.field]=el.value;
-        recomputeCalendarOnly();
-      });
+      <td><input type="text" data-field="note" data-mid="${m.id}" value="${escapeHtml(m.note||'')}" placeholder="optional"></td>
+      <td class="narrow"><button class="danger" data-action="delete" data-mid="${m.id}">Remove</button></td>
+    </tr>`;
+}
+
+function renderEditor(){
+  // Group by the year of the start date - latest year first, latest date
+  // first within each year. Meetings with no (or no valid) start date yet
+  // land in their own always-open group at the top, since those are almost
+  // always rows the user just added and hasn't filled in.
+  const groups = {};
+  meetings.forEach(m=>{
+    const key = /^\d{4}-\d{2}-\d{2}$/.test(m.start||'') ? m.start.slice(0,4) : 'undated';
+    (groups[key] = groups[key] || []).push(m);
+  });
+  Object.values(groups).forEach(list=> list.sort((a,b)=> (b.start||'').localeCompare(a.start||'')) );
+  const yearKeys = Object.keys(groups).filter(k=>k!=='undated').sort((a,b)=> b.localeCompare(a));
+  const orderedKeys = groups.undated ? ['undated', ...yearKeys] : yearKeys;
+
+  let html = '';
+  orderedKeys.forEach(key=>{
+    const list = groups[key];
+    const isUndated = key==='undated';
+    const expanded = isUndated || expandedYears.has(key);
+    html += `
+      <tr class="year-group-row">
+        <td colspan="7">
+          <div class="year-group-bar">
+            <button class="year-toggle" data-toggle-year="${key}">
+              <span class="chevron">${expanded?'\u25BE':'\u25B8'}</span>
+              <strong>${isUndated?'No date set yet':key}</strong>
+              <span class="year-count">${list.length} meeting${list.length===1?'':'s'}</span>
+            </button>
+            ${!isUndated ? `<button class="danger" data-remove-year="${key}">Remove all ${key} meetings</button>` : ''}
+          </div>
+        </td>
+      </tr>`;
+    if(expanded) list.forEach(m=>{ html += meetingRowHtml(m); });
+  });
+  editorBody.innerHTML = html || `<tr><td colspan="7" style="text-align:center;color:var(--ink-soft);padding:14px;">No meetings yet.</td></tr>`;
+
+  editorBody.querySelectorAll('[data-toggle-year]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const y = btn.dataset.toggleYear;
+      if(expandedYears.has(y)) expandedYears.delete(y); else expandedYears.add(y);
+      renderEditor();
     });
-    tr.querySelector('[data-action="delete"]').addEventListener('click', ()=>{
-      meetings = meetings.filter(x=>x.id!==m.id);
+  });
+  editorBody.querySelectorAll('[data-remove-year]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const y = btn.dataset.removeYear;
+      const count = meetings.filter(m=>(m.start||'').slice(0,4)===y).length;
+      if(!confirm(`Remove all ${count} meeting${count===1?'':'s'} in ${y}? This can't be undone.`)) return;
+      meetings = meetings.filter(m=>(m.start||'').slice(0,4)!==y);
       renderEditor();
       recompute();
     });
-    editorBody.appendChild(tr);
+  });
+  editorBody.querySelectorAll('[data-field]').forEach(el=>{
+    const m = meetings.find(x=>x.id==el.dataset.mid);
+    if(!m) return;
+    el.addEventListener('input', ()=>{
+      m[el.dataset.field]=el.value;
+      recomputeCalendarOnly();
+    });
+    el.addEventListener('change', ()=>{
+      m[el.dataset.field]=el.value;
+      if(el.dataset.field==='start'){
+        // the row may need to move to a different year's group
+        renderEditor();
+        recompute();
+      } else {
+        recomputeCalendarOnly();
+      }
+    });
+  });
+  editorBody.querySelectorAll('[data-action="delete"]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      meetings = meetings.filter(x=>x.id!=btn.dataset.mid);
+      renderEditor();
+      recompute();
+    });
   });
 }
 function escapeHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
