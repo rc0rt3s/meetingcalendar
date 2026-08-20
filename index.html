@@ -610,35 +610,11 @@
     <div class="sect-body">
 
       <nav class="subtabs no-print">
-        <button class="subtab-btn active" data-subtab="holidays">Bank holidays</button>
-        <button class="subtab-btn" data-subtab="meetings">Meetings</button>
-        <button class="subtab-btn" data-subtab="deadlines">Computed deadlines</button>
+        <button class="subtab-btn active" data-subtab="meetings">Meetings</button>
+        <button class="subtab-btn" data-subtab="holidays">Bank holidays</button>
       </nav>
 
-      <div class="subtab-panel active" id="subpanel-holidays">
-        <h3 class="subhead">Bank holidays</h3>
-        <p class="subhead-sub">UK bank holidays are calculated automatically for the calendar's date range. Exclude any that don't apply, and add IMO-specific holidays &mdash; the Secretariat sometimes observes different days to the standard UK list.</p>
-        <div class="toolbar no-print" style="margin-bottom:10px;">
-          <label class="chk"><input type="checkbox" id="ukHolToggle" checked> Include UK bank holidays (auto-calculated)</label>
-          <span style="flex:1"></span>
-          <button id="addHolidayBtn" class="secondary">+ Add IMO / custom holiday</button>
-        </div>
-        <div style="overflow-x:auto;">
-          <table class="editor" id="holidaysTable">
-            <thead>
-              <tr>
-                <th style="width:14%;">Date</th>
-                <th style="width:30%;">Name / type</th>
-                <th style="width:14%;">Source</th>
-                <th style="width:12%;"></th>
-              </tr>
-            </thead>
-            <tbody id="holidaysBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="subtab-panel" id="subpanel-meetings">
+      <div class="subtab-panel active" id="subpanel-meetings">
         <h3 class="subhead">Meetings</h3>
         <p class="subhead-sub">Add sessions from the Programme of Meetings. Deadlines recalculate as you type.</p>
         <div class="toolbar no-print" style="margin-bottom:12px;">
@@ -662,26 +638,6 @@
             <tbody id="editorBody"></tbody>
           </table>
         </div>
-      </div>
-
-      <div class="subtab-panel" id="subpanel-deadlines">
-        <h3 class="subhead">Computed deadlines</h3>
-        <p class="subhead-sub">Sorted by session start date. Weekday shown in grey; flagged in red if it isn't a Friday.</p>
-        <div class="scroll-clean" style="max-height:420px;overflow-y:auto;">
-          <table class="deadlines" id="deadlinesTable">
-            <thead>
-              <tr>
-                <th>Meeting</th>
-                <th>Session</th>
-                <th>Bulky submission</th>
-                <th>Non&#8209;bulky submission</th>
-                <th>Comments submission</th>
-                <th>IMODOCS publication (EN)</th>
-              </tr>
-            </thead>
-            <tbody id="deadlinesBody"></tbody>
-          </table>
-        </div>
 
         <h3 class="subhead" style="margin-top:26px;">How the dates are calculated</h3>
         <footer class="notes" style="border:none;background:none;padding:0;margin-top:4px;">
@@ -693,6 +649,29 @@
             <li>This tool does <strong>not</strong> shift deadlines that happen to fall on a bank holiday &mdash; that adjustment is a Secretariat decision, not an automatic rule in the source circulars.</li>
           </ul>
         </footer>
+      </div>
+
+      <div class="subtab-panel" id="subpanel-holidays">
+        <h3 class="subhead">Bank holidays</h3>
+        <p class="subhead-sub">UK bank holidays are calculated automatically for the calendar's date range. Exclude any that don't apply, and add IMO-specific holidays &mdash; the Secretariat sometimes observes different days to the standard UK list.</p>
+        <div class="toolbar no-print" style="margin-bottom:10px;">
+          <label class="chk"><input type="checkbox" id="ukHolToggle" checked> Include UK bank holidays (auto-calculated)</label>
+          <span style="flex:1"></span>
+          <button id="addHolidayBtn" class="secondary">+ Add IMO / custom holiday</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="editor" id="holidaysTable">
+            <thead>
+              <tr>
+                <th style="width:14%;">Date</th>
+                <th style="width:30%;">Name / type</th>
+                <th style="width:14%;">Source</th>
+                <th style="width:12%;"></th>
+              </tr>
+            </thead>
+            <tbody id="holidaysBody"></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -1418,6 +1397,7 @@ document.getElementById('importCommitBtn').addEventListener('click', ()=>{
 ===================================================================== */
 const holidaysBody = document.getElementById('holidaysBody');
 const ukHolToggle = document.getElementById('ukHolToggle');
+let expandedHolidayYears = new Set(); // which year groups are expanded (collapsed by default)
 
 function newCustomHoliday(partial){
   return Object.assign({ id: hSeq++, date:'', label:'' }, partial);
@@ -1434,38 +1414,91 @@ function yearsInCurrentRange(){
 
 function renderHolidaysEditor(){
   ukHolToggle.checked = ukHolidaysEnabled;
-  let rows = '';
 
-  // Auto UK holidays for the visible years, each with an Exclude/Include toggle
+  // Build one unified list (UK auto + custom), grouped by year, latest first -
+  // same pattern as the Meetings tab.
+  const entries = [];
   if(ukHolidaysEnabled){
     yearsInCurrentRange().forEach(y=>{
       holidaysForYear(y).forEach(h=>{
         const iso = toISO(h.date);
-        const excluded = excludedUkDates.has(iso);
-        rows += `
-          <tr style="${excluded?'opacity:.5;':''}">
-            <td><input type="date" value="${iso}" disabled></td>
-            <td><input type="text" value="${escapeHtml(h.name)}" disabled></td>
-            <td><span style="font-size:11px;color:var(--ink-soft);">UK auto${excluded?' (excluded)':''}</span></td>
-            <td class="narrow"><button class="danger tiny" data-uk-toggle="${iso}">${excluded?'Include':'Exclude'}</button></td>
-          </tr>`;
+        entries.push({ date: iso, name: h.name, source:'uk', excluded: excludedUkDates.has(iso) });
       });
     });
   }
-
-  // Custom / IMO holidays - fully editable
   customHolidays.forEach(h=>{
-    rows += `
-      <tr>
-        <td><input type="date" data-hfield="date" data-hid="${h.id}" value="${h.date}"></td>
-        <td><input type="text" data-hfield="label" data-hid="${h.id}" value="${escapeHtml(h.label)}" placeholder="e.g. IMO closure day"></td>
-        <td><span style="font-size:11px;color:var(--ink-soft);">Custom</span></td>
-        <td class="narrow"><button class="danger" data-hdelete="${h.id}">Remove</button></td>
-      </tr>`;
+    entries.push({ date: h.date, name: h.label, source:'custom', h });
   });
 
-  holidaysBody.innerHTML = rows || `<tr><td colspan="4" style="color:var(--ink-soft);padding:14px;text-align:center;">No holidays for this range.</td></tr>`;
+  const groups = {};
+  entries.forEach(e=>{
+    const key = /^\d{4}-\d{2}-\d{2}$/.test(e.date||'') ? e.date.slice(0,4) : 'undated';
+    (groups[key] = groups[key] || []).push(e);
+  });
+  Object.values(groups).forEach(list=> list.sort((a,b)=> (b.date||'').localeCompare(a.date||'')) );
+  const yearKeys = Object.keys(groups).filter(k=>k!=='undated').sort((a,b)=> b.localeCompare(a));
+  const orderedKeys = groups.undated ? ['undated', ...yearKeys] : yearKeys;
 
+  let html='';
+  orderedKeys.forEach(key=>{
+    const list = groups[key];
+    const isUndated = key==='undated';
+    const expanded = isUndated || expandedHolidayYears.has(key);
+    const customCount = list.filter(e=>e.source==='custom').length;
+    html += `
+      <tr class="year-group-row">
+        <td colspan="4">
+          <div class="year-group-bar">
+            <button class="year-toggle" data-toggle-hyear="${key}">
+              <span class="chevron">${expanded?'\u25BE':'\u25B8'}</span>
+              <strong>${isUndated?'No date set yet':key}</strong>
+              <span class="year-count">${list.length} holiday${list.length===1?'':'s'}</span>
+            </button>
+            ${(!isUndated && customCount) ? `<button class="danger" data-remove-hyear="${key}">Remove ${customCount} custom ${key} holiday${customCount===1?'':'s'}</button>` : ''}
+          </div>
+        </td>
+      </tr>`;
+    if(expanded) list.forEach(e=>{
+      if(e.source==='uk'){
+        html += `
+          <tr style="${e.excluded?'opacity:.5;':''}">
+            <td><input type="date" value="${e.date}" disabled></td>
+            <td><input type="text" value="${escapeHtml(e.name)}" disabled></td>
+            <td><span style="font-size:11px;color:var(--ink-soft);">UK auto${e.excluded?' (excluded)':''}</span></td>
+            <td class="narrow"><button class="danger tiny" data-uk-toggle="${e.date}">${e.excluded?'Include':'Exclude'}</button></td>
+          </tr>`;
+      } else {
+        const h = e.h;
+        html += `
+          <tr>
+            <td><input type="date" data-hfield="date" data-hid="${h.id}" value="${h.date}"></td>
+            <td><input type="text" data-hfield="label" data-hid="${h.id}" value="${escapeHtml(h.label)}" placeholder="e.g. IMO closure day"></td>
+            <td><span style="font-size:11px;color:var(--ink-soft);">Custom</span></td>
+            <td class="narrow"><button class="danger" data-hdelete="${h.id}">Remove</button></td>
+          </tr>`;
+      }
+    });
+  });
+
+  holidaysBody.innerHTML = html || `<tr><td colspan="4" style="color:var(--ink-soft);padding:14px;text-align:center;">No holidays for this range.</td></tr>`;
+
+  holidaysBody.querySelectorAll('[data-toggle-hyear]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const y = btn.dataset.toggleHyear;
+      if(expandedHolidayYears.has(y)) expandedHolidayYears.delete(y); else expandedHolidayYears.add(y);
+      renderHolidaysEditor();
+    });
+  });
+  holidaysBody.querySelectorAll('[data-remove-hyear]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const y = btn.dataset.removeHyear;
+      const count = customHolidays.filter(h=>(h.date||'').slice(0,4)===y).length;
+      if(!confirm(`Remove ${count} custom holiday${count===1?'':'s'} in ${y}? This can't be undone.`)) return;
+      customHolidays = customHolidays.filter(h=>(h.date||'').slice(0,4)!==y);
+      renderHolidaysEditor();
+      recompute();
+    });
+  });
   holidaysBody.querySelectorAll('[data-uk-toggle]').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       const iso = btn.dataset.ukToggle;
@@ -1479,6 +1512,18 @@ function renderHolidaysEditor(){
     el.addEventListener('input', ()=>{
       const h = customHolidays.find(x=>x.id==el.dataset.hid);
       if(h){ h[el.dataset.hfield]=el.value; recomputeCalendarOnly(); }
+    });
+    el.addEventListener('change', ()=>{
+      const h = customHolidays.find(x=>x.id==el.dataset.hid);
+      if(!h) return;
+      h[el.dataset.hfield]=el.value;
+      if(el.dataset.hfield==='date'){
+        // the row may need to move to a different year's group
+        renderHolidaysEditor();
+        recompute();
+      } else {
+        recomputeCalendarOnly();
+      }
     });
   });
   holidaysBody.querySelectorAll('[data-hdelete]').forEach(btn=>{
@@ -1500,47 +1545,6 @@ ukHolToggle.addEventListener('change', ()=>{
   renderHolidaysEditor();
   recompute();
 });
-
-/* =====================================================================
-   DEADLINES TABLE
-===================================================================== */
-const deadlinesBody = document.getElementById('deadlinesBody');
-
-function ddlCell(date){
-  if(!date) return `<span class="na">N/A</span>`;
-  const isFri = isoWeekday(date)===5;
-  return `<span class="ddl">${fmtLong(date)}</span><br><span class="wk ${isFri?'':'notfri'}">${weekdayName(date)}${isFri?'':' \u2014 not a Friday, check session start day'}</span>`;
-}
-
-function renderDeadlines(){
-  const rows = meetings
-    .filter(m=>m.start)
-    .slice()
-    .sort((a,b)=> a.start.localeCompare(b.start));
-  deadlinesBody.innerHTML = rows.map(m=>{
-    const prof = PROFILES[m.profile];
-    const start = parseDate(m.start);
-    const end = parseDate(m.end||m.start);
-    const bulky = computeDeadline(start, prof.bulky);
-    const nonBulky = computeDeadline(start, prof.nonBulky);
-    const comments = computeDeadline(start, prof.comments);
-    const publish = computeDeadline(start, prof.publish);
-    const pillClass = m.lang==='eng' ? 'code-pill eng' : 'code-pill';
-    return `
-      <tr>
-        <td><span class="${pillClass}">${escapeHtml(m.code||'(untitled)')}</span>
-          ${m.note? `<div style="font-size:10.5px;color:var(--ink-soft);margin-top:2px;">${escapeHtml(m.note)}</div>`:''}
-          <div style="font-size:10px;color:var(--ink-soft);margin-top:2px;">${prof.label}${prof.source?' &middot; '+prof.source:''}</div>
-        </td>
-        <td>${fmtLong(start)} &ndash; ${fmtLong(end)}</td>
-        <td>${ddlCell(bulky)}</td>
-        <td>${ddlCell(nonBulky)}</td>
-        <td>${ddlCell(comments)}</td>
-        <td>${ddlCell(publish)}</td>
-      </tr>
-    `;
-  }).join('') || `<tr><td colspan="6" style="color:var(--ink-soft);padding:20px;text-align:center;">No meetings yet &mdash; add one above or load the example.</td></tr>`;
-}
 
 /* =====================================================================
    CALENDAR RENDERING
@@ -1994,7 +1998,6 @@ document.getElementById('viewRangeReset').addEventListener('click', ()=>{
 });
 
 function recompute(){
-  renderDeadlines();
   renderHolidaysEditor();
   renderCalendar();
   applyPageBreaks();
@@ -2008,7 +2011,6 @@ function recompute(){
 // edit within a row that's already on screen (not an add/remove/toggle,
 // which does need the row list to change and should use recompute()).
 function recomputeCalendarOnly(){
-  renderDeadlines();
   renderCalendar();
   applyPageBreaks();
   saveState();
