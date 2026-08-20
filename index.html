@@ -1953,6 +1953,7 @@ let suppressNextCloudEcho = false; // avoid reacting to our own writes
 let lastPushedJSON = null;
 let cloudPushTimer = null;
 let lastLocalEditAt = 0; // used to ignore remote echoes that land while someone is mid-edit
+let hasAppliedFirstSnapshot = false; // the very first snapshot is never an "echo" - always apply it
 
 function currentStatePayload(){
   return {
@@ -1974,8 +1975,13 @@ function saveState(){
       console.warn('Could not save to localStorage:', e.message);
     }
   }
-  // cloud push - debounced, only if Firestore connected
-  if(window.__fb && window.__fb.status==='ready'){
+  // Cloud push - debounced, and ONLY once we've actually received (or
+  // confirmed the absence of) the real shared document at least once.
+  // Without this guard, a browser that connects to Firestore before its
+  // first snapshot has arrived could push its own default/local data and
+  // overwrite the real shared document with stale data - a real data-loss
+  // risk, not just a display glitch.
+  if(window.__fb && window.__fb.status==='ready' && hasAppliedFirstSnapshot){
     clearTimeout(cloudPushTimer);
     cloudPushTimer = setTimeout(pushToCloud, 700);
   }
@@ -1983,6 +1989,7 @@ function saveState(){
 
 async function pushToCloud(){
   if(!(window.__fb && window.__fb.status==='ready')) return;
+  if(!hasAppliedFirstSnapshot) return; // never push before we know what's really there
   const payload = currentStatePayload();
   const json = JSON.stringify(payload);
   if(json === lastPushedJSON) return; // nothing changed since last push
@@ -2045,6 +2052,7 @@ function initCloudSync(){
       suppressNextCloudEcho = false;
       if(!snap.exists()){
         // nothing in the cloud yet - seed it with whatever we're showing now
+        hasAppliedFirstSnapshot = true;
         pushToCloud();
         setSyncStatus('synced');
         return;
@@ -2057,15 +2065,21 @@ function initCloudSync(){
       setSyncStatus('synced');
       if(json === lastPushedJSON) return; // this is just our own confirmed write
       lastPushedJSON = json;
-      if(Date.now() - lastLocalEditAt < 3000){
+      if(hasAppliedFirstSnapshot && Date.now() - lastLocalEditAt < 3000){
         // Something changed here in the last few seconds - most likely this
         // snapshot is just an echo of that same edit arriving back from the
         // server. Re-rendering right now would blow away whatever's mid-edit
         // (e.g. an open date picker), so hold off; the next snapshot (or the
         // next local save) will reconcile things if this really was someone
         // else's change.
+        // (This guard is skipped for the very first snapshot after connecting
+        // - the page always saves its own local/example data immediately on
+        // load, before the cloud connection is even up, so the first real
+        // sync would otherwise always land inside this cooldown and get
+        // silently dropped - which is exactly what was happening.)
         return;
       }
+      hasAppliedFirstSnapshot = true;
       applyRemoteState(data);
     }, err=>{
       console.warn('Cloud sync error, staying in local-only mode:', err.message);
