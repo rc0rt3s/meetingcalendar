@@ -123,7 +123,7 @@
     border-color:var(--line);
     border-bottom:2px solid #fff;
   }
-  nav.tabs #settingsTabBtn{font-size:16px;padding:7px 15px;line-height:1;}
+  nav.tabs #settingsTabBtn{}
   .view-range-control{position:relative;}
   .view-range-btn{font-weight:500 !important;color:var(--ink-soft) !important;}
   .view-range-btn.custom{color:var(--accent-dark) !important;font-weight:600 !important;}
@@ -568,7 +568,7 @@
         </div>
       </div>
     </div>
-    <button class="tab-btn" id="settingsTabBtn" data-tab="settings" title="Settings (PIN protected)">&#9881;</button>
+    <button class="tab-btn" id="settingsTabBtn" data-tab="settings" title="Settings (PIN protected)">&#128274;&nbsp;DS Area</button>
   </nav>
   <input type="month" id="rangeStart" style="display:none">
   <input type="month" id="rangeEnd" style="display:none">
@@ -579,7 +579,6 @@
 
       <div class="print-title">
         <h1>IMO Conference Division &middot; Documentation Services &mdash; Meeting &amp; Document Deadline Calendar</h1>
-        <span class="stamp" id="printStamp"></span>
       </div>
 
       <div class="legend" style="margin-bottom:12px;">
@@ -592,7 +591,6 @@
         <div class="item"><span class="swatch" style="background:#fff;border:2px solid var(--accent);"></span>Today</div>
         <div class="item"><span class="bar interp" style="padding:1px 6px;font-size:10px;">Session</span></div>
         <div class="item"><span class="bar eng" style="padding:1px 6px;font-size:10px;">Session</span>English only</div>
-        <div class="item no-print stamp" id="screenStamp"></div>
         <div class="item no-print" id="syncStatus" title="">&#9729; Connecting&hellip;</div>
         <div class="item no-print" style="margin-left:auto;">
           <button class="icon-btn" id="printIconBtn" title="Print">&#128424;&nbsp;Print</button>
@@ -1813,7 +1811,6 @@ function applyPrintSettings(){
   styleEl.textContent = `@media print{ @page{ size: ${PRINT_PAGE_SIZE} landscape; margin: 8mm; } }`;
 
   applyPageBreaks();
-  updateStamp();
 }
 
 function applyPageBreaks(){
@@ -1821,13 +1818,6 @@ function applyPageBreaks(){
   blocks.forEach((b,i)=>{
     b.classList.toggle('page-break', i>0 && i % PRINT_MONTHS_PER_PAGE === 0);
   });
-}
-
-function updateStamp(){
-  const now = new Date();
-  const txt = 'Updated on ' + now.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'});
-  document.getElementById('printStamp').textContent = txt;
-  document.getElementById('screenStamp').textContent = txt;
 }
 
 /* ---- print button: goes straight to the print dialog ---- */
