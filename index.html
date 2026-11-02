@@ -187,7 +187,7 @@
   .modal-box .modal-error{color:var(--warn);font-size:11px;height:14px;margin-bottom:4px;}
 
   /* ---------- import modal ---------- */
-  .import-box{width:760px;max-width:95vw;text-align:left;}
+  .import-box{width:1000px;max-width:96vw;text-align:left;}
   .import-box h3{text-align:center;}
   #importTextarea{
     width:100%;font-family:var(--mono);font-size:12px;padding:10px;
@@ -199,10 +199,12 @@
   .import-summary .err{color:var(--warn);font-weight:600;}
   .import-preview-wrap{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:5px;margin-bottom:12px;}
   .import-preview-wrap table{font-size:11.5px;min-width:560px;}
-  .import-preview-wrap input,.import-preview-wrap select{width:100%;font-size:11px;padding:4px;}
+  .import-preview-wrap input,.import-preview-wrap select{width:100%;font-size:11px;padding:4px;letter-spacing:0;}
+  .import-preview-wrap table{table-layout:fixed;}
   tr.import-row-error{background:#fbeceb;}
   tr.import-row-error td{color:var(--warn);}
-  .import-mode{display:flex;gap:18px;margin-bottom:6px;font-size:12px;}
+  .import-mode{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:12px 0 4px;font-size:12px;}
+  .import-mode .chk input[type=radio]{width:auto;flex:none;margin:0;}
   .import-upload-row{display:flex;align-items:center;gap:10px;justify-content:center;margin-bottom:8px;}
   .upload-btn{
     display:inline-flex;align-items:center;gap:6px;cursor:pointer;
@@ -513,9 +515,9 @@
           <thead>
             <tr>
               <th style="width:16%;">Code</th>
-              <th style="width:20%;">Deadline rule</th>
-              <th style="width:12%;">Start</th>
-              <th style="width:12%;">End</th>
+              <th style="width:16%;">Deadline rule</th>
+              <th style="width:14%;">Start</th>
+              <th style="width:14%;">End</th>
               <th style="width:13%;">Language</th>
               <th style="width:19%;">Note</th>
               <th style="width:8%;"></th>
@@ -525,9 +527,11 @@
         </table>
       </div>
       <div class="import-mode">
-        <label class="chk"><input type="radio" name="importMode" value="add" checked> Add to existing meetings</label>
+        <label class="chk"><input type="radio" name="importMode" value="years" checked> Replace only the years in this file</label>
+        <label class="chk"><input type="radio" name="importMode" value="add"> Add to existing meetings</label>
         <label class="chk"><input type="radio" name="importMode" value="replace"> Replace all existing meetings</label>
       </div>
+      <div id="importModeHint" style="font-size:12px;color:var(--ink-soft);margin:6px 0 2px;"></div>
       <div class="modal-actions">
         <button class="secondary" id="importBack">Back</button>
         <button class="secondary" id="importCancel2">Cancel</button>
@@ -1061,6 +1065,11 @@ function docxExtractCodeChrono(title){
   if(m) return `C/ES.${m[1]}`;
   m = t.match(/COUNCIL\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+session/i);
   if(m) return `C ${m[1]}`;
+  m = t.match(/^HNS\s+ASSEMBLY\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+session/i);
+  if(m) return `HNS A ${m[1]}`;
+  m = t.match(/^ASSEMBLY\s*[–-]\s*(\d+)(?:st|nd|rd|th)\s+session/i);
+  if(m) return `A ${m[1]}`;
+  if(/FAL-MSC\s+Experts.{0,3}\s*Group/i.test(t)) return 'FAL-MSC EG';
   const lcM = t.match(/(\d+)(?:st|nd|rd|th)\s+CONSULTATIVE MEETING OF CONTRACTING PARTIES[\s\S]*?LONDON CONVENTION/i);
   const lpM = t.match(/(\d+)(?:st|nd|rd|th)\s+MEETING OF CONTRACTING PARTIES[\s\S]*?LONDON PROTOCOL/i);
   if(lcM && lpM) return `LC ${lcM[1]}/LP ${lpM[1]}`;
@@ -1088,8 +1097,15 @@ function docxExtractCodeChrono(title){
 }
 function docxParseChronoTable(rows, year, footnoteMap){
   const out=[];
+  let stop=false;
   rows.forEach(row=>{
-    if(row.length<3) return;
+    if(stop) return;
+    // Some programmes put "OTHER EVENTS" / "IMO/UN OBSERVANCE DAYS" in the same table as a
+    // full-width divider row: everything from there on is not a meeting.
+    if(row.length<3){
+      if(row.some(c=>/OTHER EVENTS|OBSERVANCE/i.test(c.text||''))) stop=true;
+      return;
+    }
     const [dateCell,titleCell,locCell]=row;
     if(!dateCell || !dateCell.text) return;
     if(docxIsIgnoredMeeting(titleCell.text)) return;
@@ -1097,9 +1113,12 @@ function docxParseChronoTable(rows, year, footnoteMap){
     if(!dr) return;
     const code = docxNormalizeCode(docxExtractCodeChrono(titleCell.text));
     const eng = docxIsEnglishOnly(titleCell.footnoteIds, footnoteMap) || docxHasVisibleFootnoteDigit(titleCell.text) || docxForceEnglishOnly(code);
+    const noteParts=[];
+    if(/\bTBC\b/i.test(dateCell.text)) noteParts.push('Dates TBC');
+    if(locCell && locCell.text && !/^IMO$/i.test(locCell.text)) noteParts.push(`Held in ${locCell.text}`);
     out.push({
       code, start:dr.start, end:dr.end, lang: eng?'eng':'interp',
-      note: (locCell && locCell.text && !/^IMO$/i.test(locCell.text)) ? `Held in ${locCell.text}` : ''
+      note: noteParts.join('. ')
     });
   });
   return out;
@@ -1194,10 +1213,26 @@ async function parseDocxFile(file){
   const fnDoc = fnXml ? parser.parseFromString(fnXml, 'application/xml') : null;
   const footnoteMap = docxParseFootnotes(fnDoc);
 
-  const ts = doc.getElementsByTagNameNS(DOCX_W_NS,'t');
-  let titleText=''; for(let i=0;i<Math.min(ts.length,60);i++) titleText += ts[i].textContent + ' ';
-  const yearM = titleText.match(/FOR (\d{4})/);
-  const year = yearM ? parseInt(yearM[1],10) : new Date().getFullYear();
+  // Header text: join the runs of each paragraph WITHOUT separators (Word often splits a
+  // title into many tiny runs, e.g. "202" + "7"), then look at the first paragraphs only.
+  const headParas = doc.getElementsByTagNameNS(DOCX_W_NS,'p');
+  const headLines = [];
+  for(let i=0;i<headParas.length && headLines.length<30;i++){
+    const ts = headParas[i].getElementsByTagNameNS(DOCX_W_NS,'t');
+    let line=''; for(let j=0;j<ts.length;j++) line += ts[j].textContent;
+    line = line.replace(/\s+/g,' ').trim();
+    if(line) headLines.push(line);
+  }
+  const titleText = headLines.join('\n');
+  const yearM = titleText.match(/MEETINGS\s+FOR\s+(\d{4})/i) || titleText.match(/\bFOR\s+(\d{4})/i);
+  let year;
+  if(yearM) year = parseInt(yearM[1],10);
+  else {
+    // No "FOR 20xx" in the title: use the latest year mentioned in the header (the document date
+    // for a programme is never later than the year it covers), else this year.
+    const ys = (titleText.match(/\b20\d{2}\b/g)||[]).map(Number);
+    year = ys.length ? Math.max(...ys) : new Date().getFullYear();
+  }
   const isPreliminary = /PRELIMINARY/i.test(titleText);
 
   const tbls = doc.getElementsByTagNameNS(DOCX_W_NS,'tbl');
@@ -1266,6 +1301,7 @@ const importParseError = document.getElementById('importParseError');
 function openImportModal(){
   importTextarea.value='';
   importParseError.textContent='';
+  const defMode = document.querySelector('input[name="importMode"][value="years"]'); if(defMode) defMode.checked = true;
   document.getElementById('docxUploadStatus').className='';
   document.getElementById('docxUploadStatus').textContent='';
   importStepPaste.classList.remove('hidden');
@@ -1274,6 +1310,29 @@ function openImportModal(){
   setTimeout(()=>importTextarea.focus(), 50);
 }
 function closeImportModal(){ importOverlay.classList.add('hidden'); }
+
+function importYearsInRows(){
+  const ys=new Set();
+  importParsedRows.forEach(r=>{ if(r.code && r.start) ys.add(String(r.start).slice(0,4)); });
+  return ys;
+}
+function updateImportModeHint(){
+  const el = document.getElementById('importModeHint'); if(!el) return;
+  const checked = document.querySelector('input[name="importMode"]:checked');
+  const mode = checked ? checked.value : 'years';
+  const incoming = importParsedRows.filter(r=>r.code && r.start).length;
+  if(mode==='years'){
+    const yrs = importYearsInRows();
+    const list = [...yrs].sort();
+    const removed = meetings.filter(m=>yrs.has((m.start||'').slice(0,4))).length;
+    el.textContent = `Replaces the ${removed} existing meeting${removed===1?'':'s'} in ${list.join(', ')||'\u2014'} with the ${incoming} in this file. Other years are not touched.`;
+  } else if(mode==='add'){
+    el.textContent = `Adds ${incoming} meetings to the ${meetings.length} already there. Nothing is checked for duplicates.`;
+  } else {
+    el.textContent = `Deletes all ${meetings.length} existing meetings, in every year, and replaces them with the ${incoming} in this file.`;
+  }
+}
+document.querySelectorAll('input[name="importMode"]').forEach(r=>r.addEventListener('change', updateImportModeHint));
 
 function renderImportPreview(){
   const okCount = importParsedRows.filter(r=>!r.error).length;
@@ -1305,8 +1364,10 @@ function renderImportPreview(){
       const row = importParsedRows[+el.dataset.irow];
       row[el.dataset.ifield] = el.value;
       if(el.dataset.ifield==='code' || el.dataset.ifield==='start') row.error='';
+      if(el.dataset.ifield==='start') updateImportModeHint();
     });
   });
+  updateImportModeHint();
 }
 
 document.getElementById('importBtn').addEventListener('click', openImportModal);
@@ -1372,6 +1433,10 @@ document.getElementById('importCommitBtn').addEventListener('click', ()=>{
     code:r.code, profile:r.profile, start:r.start, end:r.end||r.start, lang:r.lang, note:r.note
   }));
   if(mode==='replace') meetings = newRows;
+  else if(mode==='years'){
+    const yrs = importYearsInRows();
+    meetings = meetings.filter(m=>!yrs.has((m.start||'').slice(0,4))).concat(newRows);
+  }
   else meetings = meetings.concat(newRows);
   renderEditor();
   applyViewRange();
