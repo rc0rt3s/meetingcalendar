@@ -97,6 +97,10 @@
     border-radius:50%;
     padding:2px;
   }
+  .masthead-text{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;}
+  .masthead-text .updated-stamp{
+    margin:0;color:#fff;font-size:13.5px;font-weight:400;font-style:italic;letter-spacing:.01em;
+  }
   .masthead-text .tool-name{
     margin:0;
     color:#fff;
@@ -185,6 +189,54 @@
   .modal-box .modal-actions{display:flex;gap:8px;}
   .modal-box .modal-actions button{flex:1;}
   .modal-box .modal-error{color:var(--warn);font-size:11px;height:14px;margin-bottom:4px;}
+
+  /* ---------- deadline right-click menu, date picker, confirm ---------- */
+  .dl-menu{
+    position:fixed;z-index:1200;min-width:190px;background:#fff;border:1px solid var(--line);
+    box-shadow:0 8px 24px rgba(14,33,56,.22);padding:3px 0;font-family:var(--sans);
+  }
+  .dl-menu-head{
+    padding:6px 12px 7px;border-bottom:1px solid var(--line);margin-bottom:3px;
+    font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap;
+  }
+  .dl-menu button{
+    display:block;width:100%;text-align:left;background:none;color:var(--ink);border:0;border-radius:0;
+    padding:7px 12px;font-size:12.5px;font-weight:500;
+  }
+  .dl-menu button:hover,.dl-menu button:focus-visible{background:var(--paper-2);color:var(--ink);border:0;outline:none;}
+  .dl-menu button.dl-delete{color:var(--flag-red);}
+  .dl-modal .modal-box{width:310px;}
+  .dl-modal h3{font-size:14px;}
+  .dl-modal .modal-actions{justify-content:flex-end;margin-top:14px;}
+  .dl-modal .modal-actions button{flex:none;min-width:84px;}
+  .dl-modal .modal-actions button.dl-cancel{background:none;color:var(--navy);border:1px solid var(--line);}
+  .dl-modal .modal-actions button.dl-cancel:hover{background:var(--paper-2);border-color:var(--line);}
+  .dl-modal .dl-sub{font-family:var(--mono);font-size:11px;color:var(--ink-soft);margin:0 0 10px;}
+  .dlp-nav-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+  .dlp-title{font-size:13px;font-weight:600;color:var(--navy);}
+  .dlp-nav{background:none;color:var(--navy);border:1px solid var(--line);width:28px;height:26px;padding:0;font-size:15px;line-height:1;}
+  .dlp-nav:hover{background:var(--paper-2);border-color:var(--line);}
+  .dlp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
+  .dlp-wd{font-size:10px;font-weight:600;color:var(--ink-soft);text-align:center;padding:3px 0;letter-spacing:.04em;}
+  .dlp-day{
+    background:#fff;color:var(--ink);border:1px solid transparent;padding:0;height:30px;
+    font-family:var(--mono);font-size:12px;font-weight:500;border-radius:var(--radius);
+  }
+  .dlp-day:hover{background:var(--paper-2);color:var(--ink);border-color:var(--line);}
+  .dlp-day.weekend{background:var(--paper-2);color:var(--ink-soft);}
+  .dlp-day.holiday{background:#F5DEC0;color:#8a5416;box-shadow:inset 0 0 0 1px var(--holiday);}
+  .dlp-day.today{box-shadow:inset 0 0 0 2px var(--accent);}
+  .dlp-day.calc{text-decoration:underline;text-underline-offset:3px;}
+  .dlp-day.sel,.dlp-day.sel:hover{background:var(--navy);color:#fff;border-color:var(--navy);}
+  .dlp-selected{margin:10px 0 0;font-family:var(--mono);font-size:11.5px;color:var(--ink);min-height:16px;}
+  .dlp-hint{margin:3px 0 0;font-size:10.5px;color:var(--ink-soft);}
+  .overrides-panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0 12px;margin:0 0 14px;}
+  .overrides-panel h4{margin:0 0 2px;font-size:12.5px;color:var(--navy);}
+  .overrides-panel p{margin:0 0 8px;font-size:11.5px;color:var(--ink-soft);}
+  .overrides-panel table{width:100%;border-collapse:collapse;font-size:12px;}
+  .overrides-panel td{padding:4px 6px 4px 0;border-bottom:1px solid var(--line);vertical-align:middle;}
+  .overrides-panel td.mono{font-family:var(--mono);}
+  .overrides-panel td.r{text-align:right;white-space:nowrap;}
 
   /* ---------- import modal ---------- */
   .import-box{width:1000px;max-width:96vw;text-align:left;}
@@ -466,13 +518,50 @@
 <div class="modal-overlay hidden no-print" id="pinOverlay">
   <div class="modal-box">
     <div class="modal-icon">&#128274;</div>
-    <h3>Settings are PIN protected</h3>
-    <p>Enter the 4-digit PIN to edit meetings and view computed deadlines.</p>
+    <h3 id="pinTitle">Settings are PIN protected</h3>
+    <p id="pinMsg">Enter the 4-digit PIN to edit meetings and view computed deadlines.</p>
     <input type="password" inputmode="numeric" maxlength="4" id="pinInput" placeholder="&bull;&bull;&bull;&bull;">
     <div class="modal-error" id="pinError"></div>
     <div class="modal-actions">
       <button class="secondary" id="pinCancel">Cancel</button>
       <button id="pinSubmit">Unlock</button>
+    </div>
+  </div>
+</div>
+
+<div class="dl-menu hidden no-print" id="dlMenu" role="menu">
+  <div class="dl-menu-head" id="dlMenuHead"></div>
+  <button type="button" role="menuitem" id="dlMenuChange">Change date</button>
+  <button type="button" role="menuitem" id="dlMenuRestore" class="hidden">Restore calculated date</button>
+  <button type="button" role="menuitem" id="dlMenuDelete" class="dl-delete">Delete</button>
+</div>
+
+<div class="modal-overlay hidden no-print dl-modal" id="dlPickerOverlay">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-label="Change deadline date" style="text-align:left;">
+    <h3>Change date</h3>
+    <p class="dl-sub" id="dlPickerSub"></p>
+    <div class="dlp-nav-row">
+      <button type="button" class="dlp-nav" id="dlpPrev" aria-label="Previous month">&lsaquo;</button>
+      <span class="dlp-title" id="dlpTitle"></span>
+      <button type="button" class="dlp-nav" id="dlpNext" aria-label="Next month">&rsaquo;</button>
+    </div>
+    <div class="dlp-grid" id="dlpGrid"></div>
+    <div class="dlp-selected" id="dlpSelected"></div>
+    <div class="dlp-hint">Underlined day = calculated date.</div>
+    <div class="modal-actions">
+      <button type="button" class="dl-cancel" id="dlPickerCancel">Cancel</button>
+      <button type="button" id="dlPickerOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay hidden no-print dl-modal" id="dlConfirmOverlay">
+  <div class="modal-box" role="alertdialog" aria-modal="true" style="text-align:left;">
+    <h3 id="dlConfirmTitle">Are you sure?</h3>
+    <p id="dlConfirmMsg" style="margin:6px 0 0;font-size:12.5px;color:var(--ink);"></p>
+    <div class="modal-actions">
+      <button type="button" class="dl-cancel" id="dlConfirmNo">No</button>
+      <button type="button" id="dlConfirmYes">Yes</button>
     </div>
   </div>
 </div>
@@ -548,6 +637,7 @@
 
     <div class="masthead-text">
       <p class="tool-name">Meeting &amp; Document Deadline Calendar</p>
+      <p class="updated-stamp hidden" id="updatedStamp"></p>
     </div>
   </div>
 </header>
@@ -624,6 +714,7 @@
           <button id="importBtn" class="secondary">&#128229; Import meetings</button>
           <button id="loadExampleBtn" class="secondary">Load 2027 preliminary programme (example)</button>
         </div>
+        <div class="overrides-panel hidden no-print" id="overridesPanel"></div>
         <div style="overflow-x:auto;">
           <table class="editor" id="editorTable">
             <thead>
@@ -771,6 +862,10 @@ function holidaysForYear(y){
 let ukHolidaysEnabled = true;
 let excludedUkDates = new Set(); // ISO date strings excluded from the auto UK list
 let customHolidays = [];         // {id, date, label, type}
+// Manual changes to individual computed deadlines, keyed "<meetingId>|<type>":
+//   {deleted:true}  -> the deadline is not shown
+//   {date:'YYYY-MM-DD'} -> the deadline is shown on this date instead of the calculated one
+let deadlineOverrides = {};
 let hSeq = 1;
 
 function holidayInfo(date){
@@ -1680,9 +1775,13 @@ function computeAllDeadlineEvents(){
     kinds.forEach(k=>{
       const d=computeDeadline(start,k.w);
       if(!d) return;
-      const iso=toISO(d);
+      const calcIso=toISO(d);
+      const ov = deadlineOverrides[dlKey(m.id,k.type)];
+      if(ov && ov.deleted) return;           // manually deleted
+      const moved = !!(ov && ov.date);
+      const iso = moved ? ov.date : calcIso; // manually moved
       if(!evts[iso]) evts[iso]=[];
-      evts[iso].push({code:m.code||'?', type:k.type});
+      evts[iso].push({code:m.code||'?', type:k.type, mid:m.id, moved, calc:calcIso});
     });
   });
   return evts;
@@ -1817,8 +1916,10 @@ function renderCalendar(){
       dayEvents.forEach(ev=>{
         const typeClass = ev.type==='bulky'?'bulky':ev.type==='nonbulky'?'nonbulky':ev.type==='comments'?'comments':'publish';
         const label = shortCode(ev.code);
-        const typeName = ev.type==='bulky'?'Bulky':ev.type==='nonbulky'?'Non-bulky':ev.type==='comments'?'Commenting':'4-week';
-        badgesHtml += `<span class="badge ${typeClass}" title="${escapeHtml(label)} — ${typeName}">${escapeHtml(label)}</span>`;
+        const evMeeting = meetings.find(x=>x.id===ev.mid);
+        const typeName = dlTypeName(ev.type, evMeeting);
+        const tip = `${label} \u2014 ${typeName}${ev.moved?' (date changed manually)':''}. Right-click to change or delete.`;
+        badgesHtml += `<span class="badge ${typeClass}${ev.moved?' moved':''}" data-mid="${ev.mid}" data-type="${ev.type}" data-iso="${iso}" title="${escapeHtml(tip)}">${escapeHtml(label)}</span>`;
       });
       inner += `<div class="badge-cell" style="grid-column:${d}; grid-row:2;">${badgesHtml}</div>`;
     }
@@ -1858,6 +1959,215 @@ window.addEventListener('afterprint', ()=>{
   const wrap = document.getElementById('calendarWrap');
   wrap.querySelectorAll('.bar').forEach(el=>{ el.style.fontSize=''; });
   fitBarText(wrap);
+});
+
+
+/* =====================================================================
+   MANUAL DEADLINE EDITS  (right-click a deadline badge: Change date / Delete)
+===================================================================== */
+function dlKey(mid,type){ return mid+'|'+type; }
+const DL_WEEKS_KEY = { bulky:'bulky', nonbulky:'nonBulky', comments:'comments', publish:'publish' };
+function dlTypeName(type, m){
+  if(type==='bulky') return 'Bulky';
+  if(type==='nonbulky') return 'Non-bulky';
+  if(type==='comments') return 'Commenting';
+  const w = m && PROFILES[m.profile] ? PROFILES[m.profile].publish : null;
+  return (w||4)+'-week';
+}
+function dlCalcIso(m,type){
+  if(!m || !m.start || !PROFILES[m.profile]) return '';
+  const d = computeDeadline(parseDate(m.start), PROFILES[m.profile][DL_WEEKS_KEY[type]]);
+  return d ? toISO(d) : '';
+}
+function dlFmt(iso){ const d=parseDate(iso); return d ? `${weekdayName(d)} ${fmtLong(d)}` : ''; }
+
+function serializeOverrides(){
+  const out=[];
+  Object.keys(deadlineOverrides).forEach(k=>{
+    const [mid,type]=k.split('|'); const id=+mid;
+    if(!meetings.some(m=>m.id===id)) return;              // meeting no longer exists
+    const ov=deadlineOverrides[k];
+    out.push(ov.deleted ? {mid:id,type,deleted:true} : {mid:id,type,date:ov.date});
+  });
+  out.sort((a,b)=>a.mid-b.mid || a.type.localeCompare(b.type));
+  return out;
+}
+function parseOverrides(arr){
+  const o={};
+  if(!Array.isArray(arr)) return o;
+  arr.forEach(x=>{
+    if(!x || x.mid==null || !DL_WEEKS_KEY[x.type]) return;
+    if(x.deleted) o[dlKey(x.mid,x.type)]={deleted:true};
+    else if(/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')) o[dlKey(x.mid,x.type)]={date:x.date};
+  });
+  return o;
+}
+function afterOverrideChange(){
+  recomputeCalendarOnly();
+  renderOverridesPanel();
+}
+function setOverride(mid,type,val){
+  const k=dlKey(mid,type);
+  if(val===null) delete deadlineOverrides[k]; else deadlineOverrides[k]=val;
+  afterOverrideChange();
+}
+
+/* ---- generic Yes/No confirmation ---- */
+const dlConfirmOverlay = document.getElementById('dlConfirmOverlay');
+let dlConfirmYesCb = null;
+function dlAsk(title, msg, onYes){
+  document.getElementById('dlConfirmTitle').textContent = title;
+  document.getElementById('dlConfirmMsg').textContent = msg;
+  dlConfirmYesCb = onYes;
+  dlConfirmOverlay.classList.remove('hidden');
+  document.getElementById('dlConfirmNo').focus();
+}
+function dlCloseConfirm(){ dlConfirmOverlay.classList.add('hidden'); dlConfirmYesCb=null; }
+document.getElementById('dlConfirmNo').addEventListener('click', dlCloseConfirm);
+document.getElementById('dlConfirmYes').addEventListener('click', ()=>{ const cb=dlConfirmYesCb; dlCloseConfirm(); if(cb) cb(); });
+dlConfirmOverlay.addEventListener('click', e=>{ if(e.target===dlConfirmOverlay) dlCloseConfirm(); });
+
+/* ---- right-click menu ---- */
+const dlMenu = document.getElementById('dlMenu');
+let dlTarget = null; // {mid,type,iso,calc,moved,label,typeName}
+function closeDlMenu(){ dlMenu.classList.add('hidden'); }
+function openDlMenu(badge, x, y){
+  const mid=+badge.dataset.mid, type=badge.dataset.type, iso=badge.dataset.iso;
+  const m=meetings.find(mm=>mm.id===mid);
+  if(!m) return;
+  dlTarget = { mid, type, iso, calc:dlCalcIso(m,type), moved:badge.classList.contains('moved'),
+               label:shortCode(m.code), typeName:dlTypeName(type,m) };
+  document.getElementById('dlMenuHead').textContent = `${dlTarget.label} \u00b7 ${dlTarget.typeName} \u00b7 ${dlFmt(iso)}`;
+  document.getElementById('dlMenuRestore').classList.toggle('hidden', !dlTarget.moved);
+  dlMenu.classList.remove('hidden');
+  const r=dlMenu.getBoundingClientRect();
+  dlMenu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
+  dlMenu.style.top  = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
+}
+document.getElementById('calendarWrap').addEventListener('contextmenu', e=>{
+  const b=e.target.closest('.badge');
+  if(!b){ closeDlMenu(); return; }
+  e.preventDefault();
+  openDlMenu(b, e.clientX, e.clientY);
+});
+document.addEventListener('contextmenu', e=>{ if(!e.target.closest('.badge')) closeDlMenu(); });
+document.addEventListener('click', e=>{ if(!dlMenu.contains(e.target)) closeDlMenu(); });
+window.addEventListener('scroll', closeDlMenu, true);
+window.addEventListener('resize', closeDlMenu);
+
+document.getElementById('dlMenuDelete').addEventListener('click', ()=>{
+  const t=dlTarget; closeDlMenu(); if(!t) return;
+  requirePin(()=>dlAsk('Delete deadline',
+        `Are you sure you want to delete the ${t.typeName} deadline for ${t.label} (${dlFmt(t.iso)})?`,
+        ()=>setOverride(t.mid,t.type,{deleted:true})));
+});
+document.getElementById('dlMenuRestore').addEventListener('click', ()=>{
+  const t=dlTarget; closeDlMenu(); if(!t) return;
+  requirePin(()=>setOverride(t.mid,t.type,null));
+});
+document.getElementById('dlMenuChange').addEventListener('click', ()=>{
+  const t=dlTarget; closeDlMenu(); if(!t) return;
+  requirePin(()=>openDlPicker(t));
+});
+
+/* ---- month-grid date picker (OK / Cancel) ---- */
+const dlPickerOverlay = document.getElementById('dlPickerOverlay');
+let dlPick = null; // {t, view:{y,m}, sel}
+function openDlPicker(t){
+  const d=parseDate(t.iso);
+  dlPick = { t, view:{y:d.getFullYear(), m:d.getMonth()}, sel:t.iso };
+  document.getElementById('dlPickerSub').textContent = `${t.label} \u00b7 ${t.typeName}`;
+  renderDlPicker();
+  dlPickerOverlay.classList.remove('hidden');
+  document.getElementById('dlPickerOk').focus();
+}
+function closeDlPicker(){ dlPickerOverlay.classList.add('hidden'); dlPick=null; }
+function renderDlPicker(){
+  const {y,m}=dlPick.view;
+  document.getElementById('dlpTitle').textContent = `${MONTH_NAMES[m]} ${y}`;
+  const lead = isoWeekday(new Date(y,m,1)) - 1;
+  const n = daysInMonth(y,m);
+  const today = toISO(new Date());
+  let html = WD_NAMES.map(w=>`<div class="dlp-wd">${w.toUpperCase()}</div>`).join('');
+  for(let i=0;i<lead;i++) html += '<div></div>';
+  for(let d=1; d<=n; d++){
+    const date=new Date(y,m,d), iso=toISO(date);
+    const hol=holidayInfo(date);
+    const cls=['dlp-day'];
+    if(hol) cls.push('holiday'); else if(isoWeekday(date)>5) cls.push('weekend');
+    if(iso===today) cls.push('today');
+    if(iso===dlPick.t.calc) cls.push('calc');
+    if(iso===dlPick.sel) cls.push('sel');
+    const tip = hol ? hol.label : (isoWeekday(date)>5 ? 'Weekend' : '');
+    html += `<button type="button" class="${cls.join(' ')}" data-iso="${iso}"${tip?` title="${escapeHtml(tip)}"`:''}>${d}</button>`;
+  }
+  document.getElementById('dlpGrid').innerHTML = html;
+  const sd=parseDate(dlPick.sel), shol=holidayInfo(sd);
+  document.getElementById('dlpSelected').textContent =
+    dlFmt(dlPick.sel) + (shol ? ` \u2014 ${shol.label}` : (isoWeekday(sd)>5 ? ' \u2014 Weekend' : ''));
+}
+document.getElementById('dlpGrid').addEventListener('click', e=>{
+  const b=e.target.closest('.dlp-day'); if(!b || !dlPick) return;
+  dlPick.sel=b.dataset.iso; renderDlPicker();
+});
+function dlpShift(delta){
+  if(!dlPick) return;
+  let {y,m}=dlPick.view; m+=delta;
+  if(m<0){m=11;y--;} else if(m>11){m=0;y++;}
+  dlPick.view={y,m}; renderDlPicker();
+}
+document.getElementById('dlpPrev').addEventListener('click', ()=>dlpShift(-1));
+document.getElementById('dlpNext').addEventListener('click', ()=>dlpShift(1));
+document.getElementById('dlPickerCancel').addEventListener('click', closeDlPicker);
+dlPickerOverlay.addEventListener('click', e=>{ if(e.target===dlPickerOverlay) closeDlPicker(); });
+document.getElementById('dlPickerOk').addEventListener('click', ()=>{
+  if(!dlPick) return;
+  const {t, sel}=dlPick; closeDlPicker();
+  if(sel===t.iso) return;                                   // nothing changed
+  setOverride(t.mid, t.type, sel===t.calc ? null : {date:sel}); // back on the calculated date = no override
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){
+    closeDlMenu();
+    if(!dlPickerOverlay.classList.contains('hidden')) closeDlPicker();
+    if(!dlConfirmOverlay.classList.contains('hidden')) dlCloseConfirm();
+  }
+});
+
+/* ---- Settings > Meetings: list of manual changes, with Restore ---- */
+function renderOverridesPanel(){
+  const box=document.getElementById('overridesPanel'); if(!box) return;
+  const rows=[];
+  Object.keys(deadlineOverrides).forEach(k=>{
+    const [mid,type]=k.split('|');
+    const m=meetings.find(x=>String(x.id)===mid);
+    if(m) rows.push({k, m, type, ov:deadlineOverrides[k]});
+  });
+  rows.sort((a,b)=>(a.m.start||'').localeCompare(b.m.start||'') || a.type.localeCompare(b.type));
+  if(!rows.length){ box.classList.add('hidden'); box.innerHTML=''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = `<h4>Manual deadline changes (${rows.length})</h4>
+    <p>Deadlines deleted or moved from the calendar (right-click a deadline). Restore puts them back on their calculated date.</p>
+    <table><tbody>${rows.map(r=>{
+      const calc=dlCalcIso(r.m,r.type);
+      const what = r.ov.deleted ? 'Deleted' : `Moved to ${dlFmt(r.ov.date)}`;
+      return `<tr>
+        <td class="mono">${escapeHtml(r.m.code||'?')}</td>
+        <td>${dlTypeName(r.type,r.m)}</td>
+        <td class="mono">${calc?dlFmt(calc):''}</td>
+        <td>${what}</td>
+        <td class="r"><button type="button" class="secondary tiny" data-restore="${escapeHtml(r.k)}">Restore</button></td>
+      </tr>`;}).join('')}</tbody></table>
+    <div style="margin-top:6px;"><button type="button" class="secondary tiny" data-restore-all="1">Restore all</button></div>`;
+}
+document.getElementById('overridesPanel').addEventListener('click', e=>{
+  const one=e.target.closest('[data-restore]');
+  if(one){ const [mid,type]=one.dataset.restore.split('|'); setOverride(+mid,type,null); return; }
+  if(e.target.closest('[data-restore-all]')){
+    const n=Object.keys(deadlineOverrides).length;
+    dlAsk('Restore all deadlines', `Put all ${n} changed deadline${n===1?'':'s'} back on their calculated dates?`,
+      ()=>{ deadlineOverrides={}; afterOverrideChange(); });
+  }
 });
 
 /* =====================================================================
@@ -1916,18 +2226,29 @@ const pinOverlay = document.getElementById('pinOverlay');
 const pinInput = document.getElementById('pinInput');
 const pinError = document.getElementById('pinError');
 
-function openPinModal(){
+let pinAfterUnlock = null; // action to run once the PIN is accepted (null = open DS Area)
+function openPinModal(afterUnlock){
+  pinAfterUnlock = typeof afterUnlock==='function' ? afterUnlock : null;
+  document.getElementById('pinTitle').textContent = pinAfterUnlock ? 'PIN required' : 'Settings are PIN protected';
+  document.getElementById('pinMsg').textContent = pinAfterUnlock
+    ? 'Enter the 4-digit PIN to change deadlines.'
+    : 'Enter the 4-digit PIN to edit meetings and view computed deadlines.';
   pinError.textContent='';
   pinInput.value='';
   pinOverlay.classList.remove('hidden');
   setTimeout(()=>pinInput.focus(), 50);
 }
-function closePinModal(){ pinOverlay.classList.add('hidden'); }
+function closePinModal(){ pinOverlay.classList.add('hidden'); pinAfterUnlock=null; }
+// run an edit only if DS Area is unlocked (same PIN, remembered until the page is reloaded)
+function requirePin(action){
+  if(settingsUnlocked) action(); else openPinModal(action);
+}
 function attemptUnlock(){
   if(pinInput.value === SETTINGS_PIN){
     settingsUnlocked = true;
+    const cb = pinAfterUnlock;
     closePinModal();
-    switchTab('settings');
+    if(cb) cb(); else switchTab('settings');
   } else {
     pinError.textContent = 'Incorrect PIN \u2014 try again.';
     pinInput.value='';
@@ -2043,6 +2364,7 @@ document.getElementById('viewRangeReset').addEventListener('click', ()=>{
 
 function recompute(){
   renderHolidaysEditor();
+  renderOverridesPanel();
   renderCalendar();
   applyPageBreaks();
   saveState();
@@ -2073,17 +2395,44 @@ let cloudPushTimer = null;
 let lastLocalEditAt = 0; // used to ignore remote echoes that land while someone is mid-edit
 let hasAppliedFirstSnapshot = false; // the very first snapshot is never an "echo" - always apply it
 
+// Date of the last real change to the shared data (not of the last page load).
+// Stored inside the shared document so everyone sees the same "Updated on" date.
+let dataLastModified = null;   // ISO timestamp
+let knownSig = null;           // fingerprint of the data as last loaded / saved
+function canonJSON(v){
+  if(Array.isArray(v)) return '['+v.map(canonJSON).join(',')+']';
+  if(v && typeof v==='object') return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonJSON(v[k])).join(',')+'}';
+  return JSON.stringify(v===undefined ? null : v);
+}
+function contentSig(){ const p=currentStatePayload(); delete p.lastModified; return canonJSON(p); }
+function updateUpdatedStamp(){
+  const el=document.getElementById('updatedStamp'); if(!el) return;
+  const d = dataLastModified ? new Date(dataLastModified) : null;
+  if(!d || isNaN(d)){ el.classList.add('hidden'); el.textContent=''; return; }
+  el.textContent = 'Updated on ' + d.toLocaleDateString('en-GB');
+  el.classList.remove('hidden');
+}
+
 function currentStatePayload(){
   return {
+    lastModified: dataLastModified,
     meetings,
     customHolidays,
     ukHolidaysEnabled,
-    excludedUkDates: Array.from(excludedUkDates)
+    excludedUkDates: Array.from(excludedUkDates),
+    deadlineOverrides: serializeOverrides()
   };
 }
 
 function saveState(){
   lastLocalEditAt = Date.now();
+  // stamp the modification date only when the data really changed
+  const sig = contentSig();
+  if(sig !== knownSig){
+    if(knownSig !== null || !dataLastModified) dataLastModified = new Date().toISOString();
+    knownSig = sig;
+    updateUpdatedStamp();
+  }
   // local cache - immediate, cheap, always attempted
   if(storageAvailable){
     try{
@@ -2128,6 +2477,13 @@ function applyRemoteState(data){
   if(Array.isArray(data.customHolidays)) customHolidays = data.customHolidays.map(h=>newCustomHoliday(h));
   if(typeof data.ukHolidaysEnabled==='boolean') ukHolidaysEnabled = data.ukHolidaysEnabled;
   if(Array.isArray(data.excludedUkDates)) excludedUkDates = new Set(data.excludedUkDates);
+  deadlineOverrides = parseOverrides(data.deadlineOverrides);
+  {
+    const ua = data.updatedAt && typeof data.updatedAt.toDate==='function' ? data.updatedAt.toDate().toISOString() : null;
+    dataLastModified = data.lastModified || ua || data.savedAt || null;
+    knownSig = contentSig();   // what we just loaded is, by definition, not a modification
+    updateUpdatedStamp();
+  }
   seq = Math.max(seq, ...meetings.map(m=>m.id||0), 0) + 1;
   hSeq = Math.max(hSeq, ...customHolidays.map(h=>h.id||0), 0) + 1;
   renderEditor();
@@ -2178,7 +2534,8 @@ function initCloudSync(){
       const data = snap.data();
       const json = JSON.stringify({
         meetings: data.meetings, customHolidays: data.customHolidays,
-        ukHolidaysEnabled: data.ukHolidaysEnabled, excludedUkDates: data.excludedUkDates
+        ukHolidaysEnabled: data.ukHolidaysEnabled, excludedUkDates: data.excludedUkDates,
+        deadlineOverrides: data.deadlineOverrides, lastModified: data.lastModified
       });
       setSyncStatus('synced');
       if(json === lastPushedJSON) return; // this is just our own confirmed write
