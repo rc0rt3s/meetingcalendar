@@ -389,6 +389,8 @@
   #syncStatus.sync-connecting{color:var(--ink-soft);}
   #syncStatus.sync-warn{color:var(--warn);cursor:help;}
   .swatch{width:12px;height:12px;border-radius:2px;display:inline-block;}
+  .legend .view-opt{cursor:pointer;color:var(--ink);user-select:none;}
+  .legend .view-opt input{width:14px;height:14px;margin:0;padding:0;accent-color:var(--navy);cursor:pointer;flex:none;}
 
   /* ---------- calendar ---------- */
   .cal-wrap{overflow-x:auto;}
@@ -686,6 +688,9 @@
         <div class="item"><span class="bar interp" style="padding:1px 6px;font-size:10px;">Session</span></div>
         <div class="item"><span class="bar eng" style="padding:1px 6px;font-size:10px;">Session</span>English only</div>
         <div class="item no-print" id="syncStatus" title="">&#9729; Connecting&hellip;</div>
+        <label class="item no-print view-opt"><input type="checkbox" id="optShowAll" checked>Show all meetings</label>
+        <label class="item no-print view-opt"><input type="checkbox" id="optOnlyInterp">Show only meetings with translation</label>
+        <label class="item no-print view-opt"><input type="checkbox" id="optHideDeadlines">Hide deadlines</label>
         <div class="item no-print" style="margin-left:auto;">
           <button class="icon-btn" id="printIconBtn" title="Print">&#128424;&nbsp;Print</button>
         </div>
@@ -1753,6 +1758,7 @@ function shortCode(code){
 function computeAllDeadlineEvents(){
   // returns map: isoDateStr -> [{code, type}] (max 3 kept per day - see renderCalendar)
   const evts={};
+  if(viewOpts.hideDeadlines) return evts;   // personal view option: "Hide deadlines"
   meetings.filter(m=>m.start).forEach(m=>{
     const prof=PROFILES[m.profile];
     const start=parseDate(m.start);
@@ -1811,6 +1817,7 @@ function renderCalendar(){
     // build segments of meetings intersecting this month (pre-split)
     let segments=[];
     meetings.filter(mm=>mm.start).forEach(mm=>{
+      if(viewOpts.onlyInterp && mm.lang==='eng') return;   // personal view option: only meetings with translation
       const s=parseDate(mm.start), e=parseDate(mm.end||mm.start);
       const monthStart=new Date(y,m-1,1), monthEnd=new Date(y,m-1,nDays);
       if(e<monthStart || s>monthEnd) return;
@@ -2281,6 +2288,53 @@ function autoRange(){
 }
 
 /* =====================================================================
+   PERSONAL VIEW OPTIONS  (per-browser only, open to everyone - no PIN)
+     [x] Show all meetings                      (default)
+     [ ] Show only meetings with translation    (hides English-only meetings)
+     [ ] Hide deadlines
+   The first two are a pair: ticking one unticks the other.
+===================================================================== */
+const VIEW_OPTS_KEY = 'ds_calendar_view_options_v1';
+let viewOpts = { onlyInterp:false, hideDeadlines:false };
+
+function loadViewOptions(){
+  try{
+    const raw = localStorage.getItem(VIEW_OPTS_KEY);
+    if(raw){
+      const d = JSON.parse(raw);
+      viewOpts = { onlyInterp: !!d.onlyInterp, hideDeadlines: !!d.hideDeadlines };
+    }
+  } catch(e){}
+  syncViewOptionBoxes();
+}
+function saveViewOptions(){
+  try{ localStorage.setItem(VIEW_OPTS_KEY, JSON.stringify(viewOpts)); } catch(e){}
+}
+function syncViewOptionBoxes(){
+  document.getElementById('optShowAll').checked = !viewOpts.onlyInterp;
+  document.getElementById('optOnlyInterp').checked = viewOpts.onlyInterp;
+  document.getElementById('optHideDeadlines').checked = viewOpts.hideDeadlines;
+}
+function onViewOptionChange(){
+  saveViewOptions();
+  syncViewOptionBoxes();
+  renderCalendar();
+  applyPageBreaks();
+}
+document.getElementById('optShowAll').addEventListener('change', e=>{
+  viewOpts.onlyInterp = !e.target.checked;      // un-ticking "all" can only mean "translation only"
+  onViewOptionChange();
+});
+document.getElementById('optOnlyInterp').addEventListener('change', e=>{
+  viewOpts.onlyInterp = e.target.checked;       // un-ticking it goes back to "all"
+  onViewOptionChange();
+});
+document.getElementById('optHideDeadlines').addEventListener('change', e=>{
+  viewOpts.hideDeadlines = e.target.checked;
+  onViewOptionChange();
+});
+
+/* =====================================================================
    PERSONAL VIEW RANGE  (per-browser only - never synced to the shared
    cloud data, so each person can look at a different stretch of months
    without affecting anyone else's view)
@@ -2585,6 +2639,7 @@ document.getElementById('logoImg').src = LOGO_DATA_URI;
 if(!loadLocalState()){
   meetings = EXAMPLE_2027.map(m=>newMeeting(m));
 }
+loadViewOptions();
 renderEditor();
 applyViewRange();
 recompute();
