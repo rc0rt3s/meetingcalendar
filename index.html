@@ -2246,16 +2246,15 @@ function openPinModal(afterUnlock){
   setTimeout(()=>pinInput.focus(), 50);
 }
 function closePinModal(){ pinOverlay.classList.add('hidden'); pinAfterUnlock=null; }
-// run an edit only if DS Area is unlocked (same PIN, remembered until the page is reloaded)
-function requirePin(action){
-  if(settingsUnlocked) action(); else openPinModal(action);
-}
+// Changing a deadline from the calendar always asks for the PIN, every single time,
+// whether or not DS Area happens to be unlocked. Entering it here does NOT unlock DS Area.
+function requirePin(action){ openPinModal(action); }
 function attemptUnlock(){
   if(pinInput.value === SETTINGS_PIN){
-    settingsUnlocked = true;
     const cb = pinAfterUnlock;
     closePinModal();
-    if(cb) cb(); else switchTab('settings');
+    if(cb) cb();
+    else { settingsUnlocked = true; switchTab('settings'); }
   } else {
     pinError.textContent = 'Incorrect PIN \u2014 try again.';
     pinInput.value='';
